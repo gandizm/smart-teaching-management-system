@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智慧教学管理系统 · 数据结构与算法课程项目</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">智</div>
+        <div>
+          <div class="brand-title">智慧教学管理系统</div>
+          <div class="brand-sub">手写数据结构与算法内核</div>
+        </div>
+      </div>
+
+      <nav class="nav-menu" id="nav-menu">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon">📊</span><span>总览数据大屏</span>
+        </button>
+        <button class="nav-item" data-view="courses">
+          <span class="nav-icon">📚</span><span>教务与课程管理</span>
+        </button>
+        <button class="nav-item" data-view="teachers">
+          <span class="nav-icon">👨‍🏫</span><span>教师与教学活动</span>
+        </button>
+        <button class="nav-item" data-view="students">
+          <span class="nav-icon">🎓</span><span>学生档案与成绩</span>
+        </button>
+        <button class="nav-item" data-view="search">
+          <span class="nav-icon">🔍</span><span>智能查找中心</span>
+        </button>
+        <button class="nav-item" data-view="warnings">
+          <span class="nav-icon">⚠️</span><span>智慧学业预警</span>
+        </button>
+        <button class="nav-item" data-view="notifications">
+          <span class="nav-icon">📨</span><span>多通道通知中心</span>
+          <span class="nav-badge hidden" id="nav-unread-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="benchmark">
+          <span class="nav-icon">⚡</span><span>算法性能实验室</span>
+        </button>
+        <button class="nav-item" data-view="io">
+          <span class="nav-icon">💾</span><span>数据 I/O 与日志</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="ds-mini-title">底层引擎状态</div>
+        <div class="ds-mini-row"><span>哈希表负载</span><strong id="side-hash-load">-</strong></div>
+        <div class="ds-mini-row"><span>Trie 索引节点</span><strong id="side-trie-nodes">-</strong></div>
+        <div class="ds-mini-row"><span>邻接表总边数</span><strong id="side-graph-edges">-</strong></div>
+      </div>
+    </aside>
+
+    <!-- Main Container -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="page-title">总览数据大屏</h1>
+          <span class="role-pill" id="current-role-pill">教务管理员 · admin</span>
+        </div>
+
+        <div class="topbar-actions">
+          <div class="quick-search-wrap">
+            <input
+              type="text"
+              id="topbar-search-input"
+              placeholder="输入学号/工号/姓名/奖项快速检索..."
+            />
+            <button class="btn btn-sm btn-primary" id="topbar-search-btn">检索</button>
+          </div>
+
+          <div class="role-switcher">
+            <label for="role-select">切换视角:</label>
+            <select id="role-select" title="一键切换演示角色"></select>
+          </div>
+
+          <button class="btn btn-sm btn-outline" id="open-login-btn">密码登录</button>
+
+          <button class="btn btn-sm btn-outline inbox-btn" id="open-inbox-btn" title="查看当前角色收件箱">
+            🔔 收件箱 <span class="inbox-count hidden" id="topbar-unread-badge">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Role Banner -->
+      <div class="role-banner hidden" id="role-banner"></div>
+
+      <!-- Content Area -->
+      <main class="content" id="main-content">
+        <div class="loading-box">正在加载手写数据结构引擎与教学数据...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Detail Drawer -->
+  <div class="drawer-overlay hidden" id="drawer-overlay">
+    <div class="drawer-panel">
+      <div class="drawer-header">
+        <h2 id="drawer-title">详情</h2>
+        <button class="btn-icon" id="drawer-close-btn">✕</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <!-- Modal -->
+  <div class="modal-overlay hidden" id="modal-overlay">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">操作</h3>
+        <button class="btn-icon" id="modal-close-btn">✕</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="/static/js/charts.js"></script>
+  <script src="/static/js/api.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>
