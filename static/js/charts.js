@@ -3,6 +3,9 @@
  */
 window.SmartCharts = (function () {
   const PALETTE = ["#254f88", "#087b58", "#bf7515", "#b62930", "#147889", "#654bb0"];
+  const AXIS_FONT = 14;
+  const VALUE_FONT = 15;
+  const LEGEND_FONT = 16;
   const chartRenderers = new WeakMap();
   const resize = new ResizeObserver((entries) => {
     for (const { target } of entries) {
@@ -125,13 +128,13 @@ window.SmartCharts = (function () {
     const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) {
       ctx.fillStyle = ink;
-      ctx.font = font(14);
+      ctx.font = font(LEGEND_FONT);
       ctx.textAlign = "center";
       ctx.fillText("暂无图表数据", width / 2, height / 2);
       return;
     }
 
-    const pad = { top: 34, right: 18, bottom: 44, left: 52 };
+    const pad = { top: 44, right: 18, bottom: 48, left: 58 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
@@ -139,21 +142,21 @@ window.SmartCharts = (function () {
 
     // Legend
     let lx = pad.left;
-    ctx.font = font(13);
+    ctx.font = font(LEGEND_FONT);
     seriesList.forEach((s, idx) => {
       const color = s.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
-      ctx.fillRect(lx, 10, 12, 12);
+      ctx.fillRect(lx, 10, 14, 14);
       ctx.fillStyle = ink;
-      ctx.fillText(s.name || "数值", lx + 16, 20);
-      lx += ctx.measureText(s.name || "数值").width + 36;
+      ctx.fillText(s.name || "数值", lx + 19, 23);
+      lx += ctx.measureText(s.name || "数值").width + 38;
     });
 
     // Grid lines & Y axis
     const ticks = 4;
     ctx.strokeStyle = grid;
     ctx.fillStyle = ink;
-    ctx.font = font(12);
+    ctx.font = font(AXIS_FONT);
     for (let t = 0; t <= ticks; t++) {
       const yVal = (yMax / ticks) * t;
       const y = pad.top + plotH - (plotH * t) / ticks;
@@ -195,7 +198,7 @@ window.SmartCharts = (function () {
 
         if (seriesCount <= 2) {
           ctx.fillStyle = ink;
-          ctx.font = font(12, 600);
+          ctx.font = font(VALUE_FONT, 600);
           ctx.textAlign = "center";
           ctx.fillText(formatNumber(val) + (options.unit || ""), x + maxBarW / 2, y - 5);
         }
@@ -212,10 +215,10 @@ window.SmartCharts = (function () {
 
       // X axis label
       ctx.fillStyle = ink;
-      ctx.font = font(12);
+      ctx.font = font(AXIS_FONT);
       ctx.textAlign = "center";
       const shortLabel = fitLabel(ctx, label, groupW - 5);
-      ctx.fillText(shortLabel, pad.left + i * groupW + groupW / 2, pad.top + plotH + 18);
+      ctx.fillText(shortLabel, pad.left + i * groupW + groupW / 2, pad.top + plotH + 22);
     });
 
     attachTooltip(canvas, tooltip, hitAreas);
@@ -225,26 +228,26 @@ window.SmartCharts = (function () {
     const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) return;
 
-    const pad = { top: 34, right: 20, bottom: 42, left: 52 };
+    const pad = { top: 44, right: 20, bottom: 48, left: 58 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
     const yMax = axisMaximum(seriesList, options.maxY);
 
     let lx = pad.left;
-    ctx.font = font(13);
+    ctx.font = font(LEGEND_FONT);
     seriesList.forEach((s, idx) => {
       const color = s.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
       ctx.fillRect(lx, 12, 14, 4);
       ctx.fillStyle = ink;
-      ctx.fillText(s.name, lx + 18, 19);
+      ctx.fillText(s.name, lx + 18, 22);
       lx += ctx.measureText(s.name).width + 38;
     });
 
     ctx.strokeStyle = grid;
     ctx.fillStyle = ink;
-    ctx.font = font(12);
+    ctx.font = font(AXIS_FONT);
     for (let t = 0; t <= 4; t++) {
       const y = pad.top + plotH - (plotH * t) / 4;
       ctx.beginPath();
@@ -295,9 +298,9 @@ window.SmartCharts = (function () {
     labels.forEach((label, i) => {
       const x = labels.length > 1 ? pad.left + i * stepX : pad.left + plotW / 2;
       ctx.fillStyle = ink;
-      ctx.font = font(12);
+      ctx.font = font(AXIS_FONT);
       ctx.textAlign = "center";
-      ctx.fillText(String(label), x, pad.top + plotH + 18);
+      ctx.fillText(String(label), x, pad.top + plotH + 22);
     });
 
     attachTooltip(canvas, tooltip, hitAreas);
@@ -308,7 +311,7 @@ window.SmartCharts = (function () {
     const total = items.reduce((acc, it) => acc + (it.value || 0), 0);
     if (total <= 0) {
       ctx.fillStyle = ink;
-      ctx.font = font(14);
+      ctx.font = font(LEGEND_FONT);
       ctx.textAlign = "center";
       ctx.fillText("暂无分布数据", width / 2, height / 2);
       return;
@@ -316,7 +319,8 @@ window.SmartCharts = (function () {
 
     const narrow = width < 400;
     const legendRows = narrow ? Math.ceil(items.length / 2) : items.length;
-    const legendHeight = legendRows * 24;
+    const legendLineHeight = 28;
+    const legendHeight = legendRows * legendLineHeight;
     const plotHeight = narrow ? height - legendHeight - 12 : height;
     const cx = narrow ? width / 2 : Math.min(width * 0.36, 150);
     const cy = plotHeight / 2;
@@ -353,23 +357,25 @@ window.SmartCharts = (function () {
 
     // Center label
     ctx.fillStyle = "#1e293b";
-    ctx.font = font(22, 700);
+    ctx.font = font(26, 700);
     ctx.textAlign = "center";
     ctx.fillText(String(total), cx, cy + 4);
     ctx.fillStyle = ink;
-    ctx.font = font(13);
-    ctx.fillText(options.centerLabel || "总计", cx, cy + 20);
+    ctx.font = font(LEGEND_FONT);
+    ctx.fillText(options.centerLabel || "总计", cx, cy + 25);
 
     // 宽屏把图例放右侧，窄屏分两列放在圆环下方。
     ctx.textAlign = "left";
-    ctx.font = font(13);
+    ctx.font = font(LEGEND_FONT);
     items.forEach((it, idx) => {
       const legX = narrow ? 8 + (idx % 2) * width / 2 : cx + rOut + 22;
-      const legY = narrow ? plotHeight + Math.floor(idx / 2) * 24 : Math.max(12, cy - legendHeight / 2) + idx * 24;
+      const legendTop = narrow ? plotHeight : Math.max(12, cy - legendHeight / 2);
+      const legendRow = narrow ? Math.floor(idx / 2) : idx;
+      const legY = legendTop + legendRow * legendLineHeight;
       const labelWidth = narrow ? width / 2 - 30 : width - legX - 22;
       const color = it.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
-      ctx.fillRect(legX, legY, 12, 12);
+      ctx.fillRect(legX, legY, 14, 14);
       ctx.fillStyle = ink;
       const pct = ((it.value / total) * 100).toFixed(1);
       ctx.fillText(fitLabel(ctx, `${it.label} ${it.value} (${pct}%)`, labelWidth), legX + 18, legY + 11);

@@ -265,7 +265,7 @@
           <div><dt>任课教师</dt><dd>${course.teacher_count} 人</dd></div>
           <div><dt>选课学生</dt><dd>${course.student_count} 人</dd></div>
         </dl>
-        <div class="card-sub">均分 ${average} · 出勤 ${attendance}</div>
+        <div class="card-sub course-check-summary"><span>均分 ${average}</span><span>出勤 ${attendance}</span></div>
       </article>
     `;
   }
@@ -280,22 +280,26 @@
       <div class="grid-4">
         <div class="card kpi-card">
           <div class="kpi-label">课程与任课教师</div>
-          <div class="kpi-value">${kpi.course_count} 门 / ${kpi.teacher_count} 人</div>
+          <div class="kpi-value kpi-pair">
+            <span>${kpi.course_count} <span class="kpi-unit">门</span></span>
+            <span class="kpi-unit" aria-hidden="true">/</span>
+            <span>${kpi.teacher_count} <span class="kpi-unit">人</span></span>
+          </div>
           <div class="kpi-foot">${kpi.compliance_passed ? '<span class="badge badge-ok">全部课程 ≥3教师 & ≥70学生</span>' : '<span class="badge badge-warn">待核查规模</span>'}</div>
         </div>
         <div class="card kpi-card">
           <div class="kpi-label">在籍学生总数</div>
-          <div class="kpi-value">${kpi.student_count} 人</div>
+          <div class="kpi-value">${kpi.student_count} <span class="kpi-unit">人</span></div>
           <div class="kpi-foot">全院平均绩点 GPA <strong>${kpi.avg_gpa}</strong></div>
         </div>
         <div class="card kpi-card">
           <div class="kpi-label">学业预警监测</div>
-          <div class="kpi-value" style="color:${kpi.warning_count > 0 ? 'var(--rose)' : 'var(--emerald)'}">${kpi.warning_count} 人</div>
+          <div class="kpi-value" style="color:${kpi.warning_count > 0 ? 'var(--rose)' : 'var(--emerald)'}">${kpi.warning_count} <span class="kpi-unit">人</span></div>
           <div class="kpi-foot">其中高危预警 <strong>${kpi.high_warning_count}</strong> 人（最大堆维护）</div>
         </div>
         <div class="card kpi-card">
           <div class="kpi-label">通知记录 & 引擎状态</div>
-          <div class="kpi-value">${kpi.notification_count} 条</div>
+          <div class="kpi-value">${kpi.notification_count} <span class="kpi-unit">条</span></div>
           <div class="kpi-foot">哈希表碰撞 ${data.ds_stats.student_hash_table.collisions} 次 · 负载 ${(data.ds_stats.student_hash_table.load_factor * 100).toFixed(1)}%</div>
         </div>
       </div>
@@ -422,12 +426,12 @@
                 <span class="badge ${c.compliant ? "badge-ok" : "badge-warn"}">${c.teacher_count} 教师 / ${c.student_count} 学生</span>
               </div>
               <div style="margin-top:12px;padding-top:10px;border-top:1px solid #e2e8f0;">
-                <div style="font-size:12.5px;color:#475569;margin-bottom:6px;">
+                <div style="font-size:var(--font-secondary);color:#475569;margin-bottom:6px;">
                   <strong>任课教师团：</strong>
                   ${c.teachers.map((t) => `${esc(t.name)}(${t.evaluation_score}分)`).join(" · ")}
                 </div>
                 <div class="toolbar" style="margin-top:8px;">
-                  <label style="font-size:12.5px;font-weight:600;">平时权重:</label>
+                  <label style="font-size:var(--font-secondary);font-weight:600;">平时权重:</label>
                   <input type="number" min="0" max="1" step="0.05" value="${c.regular_weight}" id="w-input-${esc(c.course_id)}" style="width:82px;" />
                   <span class="card-sub">期末权重: ${(1 - c.regular_weight).toFixed(2)}</span>
                   <button class="btn btn-sm btn-emerald btn-save-weight" data-cid="${esc(c.course_id)}">保存权重并重算 GPA</button>
@@ -689,11 +693,11 @@
         <div class="card" style="box-shadow:none;">
           <h4 style="margin:0 0 8px;">历史活动流水</h4>
           <div class="card-sub"><strong>授课记录 (${t.teaching_sessions.length})：</strong></div>
-          ${t.teaching_sessions.slice(0, 5).map((s) => `<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(s.date)}] ${esc(s.course_id)} · ${esc(s.topic)} (${s.hours}学时)</div>`).join("")}
+          ${t.teaching_sessions.slice(0, 5).map((s) => `<div style="font-size:var(--font-secondary);padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(s.date)}] ${esc(s.course_id)} · ${esc(s.topic)} (${s.hours}学时)</div>`).join("")}
           <div class="card-sub" style="margin-top:10px;"><strong>作业批改 (${t.homework_reviews.length})：</strong></div>
-          ${t.homework_reviews.slice(0, 5).map((h) => `<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(h.date)}] ${esc(h.course_id)} · ${esc(h.title)} (${h.graded_count}份 · 均分${h.avg_score})</div>`).join("")}
+          ${t.homework_reviews.slice(0, 5).map((h) => `<div style="font-size:var(--font-secondary);padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(h.date)}] ${esc(h.course_id)} · ${esc(h.title)} (${h.graded_count}份 · 均分${h.avg_score})</div>`).join("")}
           <div class="card-sub" style="margin-top:10px;"><strong>答疑辅导 (${t.qa_sessions.length})：</strong></div>
-          ${t.qa_sessions.slice(0, 5).map((q) => `<div style="font-size:12.5px;padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(q.date)}] ${esc(q.course_id)} · ${esc(q.topic)} (${q.student_count}人 · ${q.duration_minutes}分钟)</div>`).join("")}
+          ${t.qa_sessions.slice(0, 5).map((q) => `<div style="font-size:var(--font-secondary);padding:4px 0;border-bottom:1px solid #f1f5f9;">[${esc(q.date)}] ${esc(q.course_id)} · ${esc(q.topic)} (${q.student_count}人 · ${q.duration_minutes}分钟)</div>`).join("")}
         </div>
       `
       );
@@ -925,7 +929,7 @@
             <span class="badge badge-ok">出勤率: ${s.attendance_rate}%</span>
             <span class="badge badge-muted">邮箱: ${esc(s.email)}</span>
           </div>
-          ${s.warning_reasons.length ? `<div style="margin-top:8px;color:#c92a2a;font-size:12.5px;">预警触发原因：${s.warning_reasons.map(esc).join("；")}</div>` : ""}
+          ${s.warning_reasons.length ? `<div style="margin-top:8px;color:#c92a2a;font-size:var(--font-secondary);">预警触发原因：${s.warning_reasons.map(esc).join("；")}</div>` : ""}
         </div>
 
         <div class="card" style="box-shadow:none;">
@@ -940,9 +944,9 @@
                   <tr>
                     <td><strong>${esc(e.course_id)}</strong><div class="card-sub">${esc(e.course_name)} (${esc(e.teacher_name)})</div></td>
                     <td>${e.attendance_score}</td>
-                    <td><input type="number" min="0" max="100" step="0.5" value="${e.homework_score}" id="g-hw-${esc(e.course_id)}" style="width:64px;" /></td>
+                    <td><input class="score-input" aria-label="${esc(e.course_id)} 作业分" type="number" min="0" max="100" step="0.5" value="${e.homework_score}" id="g-hw-${esc(e.course_id)}" /></td>
                     <td><strong>${e.regular_score}</strong></td>
-                    <td><input type="number" min="0" max="100" step="0.5" value="${e.exam_score}" id="g-ex-${esc(e.course_id)}" style="width:64px;" /></td>
+                    <td><input class="score-input" aria-label="${esc(e.course_id)} 期末分" type="number" min="0" max="100" step="0.5" value="${e.exam_score}" id="g-ex-${esc(e.course_id)}" /></td>
                     <td><strong>${e.final_score}</strong><div class="card-sub">GP ${e.grade_point}</div></td>
                     <td><button class="btn btn-sm btn-primary btn-save-grade" data-cid="${esc(e.course_id)}">保存</button></td>
                   </tr>
@@ -976,7 +980,7 @@
               <div><button type="submit" class="btn btn-sm btn-rose">登记不良记录</button></div>
             </form>
             <div style="margin-top:8px;">
-              ${s.misconduct_records.length === 0 ? '<div class="card-sub">暂无不良记录</div>' : s.misconduct_records.map((m) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;"><span>${misconductBadge(m.severity, m.severity_label)} ${esc(m.description)}</span><button class="btn btn-sm btn-outline btn-del-mc" data-rid="${esc(m.record_id)}">撤销</button></div>`).join("")}
+              ${s.misconduct_records.length === 0 ? '<div class="card-sub">暂无不良记录</div>' : s.misconduct_records.map((m) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:var(--font-secondary);"><span>${misconductBadge(m.severity, m.severity_label)} ${esc(m.description)}</span><button class="btn btn-sm btn-outline btn-del-mc" data-rid="${esc(m.record_id)}">撤销</button></div>`).join("")}
             </div>
           </div>
 
@@ -989,7 +993,7 @@
               <div><button type="submit" class="btn btn-sm btn-primary">添加成果</button></div>
             </form>
             <div style="margin-top:8px;">
-              ${s.achievements.length === 0 ? '<div class="card-sub">暂无成果记录</div>' : s.achievements.map((a) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:12.5px;"><span><span class="badge badge-ok">${esc(a.level)}·${esc(a.category)}</span> ${esc(a.title)}</span><button class="btn btn-sm btn-outline btn-del-ach" data-rid="${esc(a.record_id)}">删除</button></div>`).join("")}
+              ${s.achievements.length === 0 ? '<div class="card-sub">暂无成果记录</div>' : s.achievements.map((a) => `<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:var(--font-secondary);"><span><span class="badge badge-ok">${esc(a.level)}·${esc(a.category)}</span> ${esc(a.title)}</span><button class="btn btn-sm btn-outline btn-del-ach" data-rid="${esc(a.record_id)}">删除</button></div>`).join("")}
             </div>
           </div>
         </div>
@@ -1101,7 +1105,7 @@
             <label>GPA 上限:</label><input id="q-max-gpa" type="number" step="0.1" min="0" max="4" value="${esc(sf.max_gpa)}" style="width:90px;" />
           `
               : `
-            <input id="q-text" placeholder="${sf.mode === "exact" ? "输入精确学号/工号/课程号，如 S2024001、T1001、CS101" : "输入姓名、课程、奖项、竞赛或不良关键词，如 蓝桥杯、缺席、算法"}" value="${esc(sf.query)}" style="min-width:340px;flex:1;" />
+            <input class="query-input" id="q-text" aria-label="检索词" placeholder="${sf.mode === "exact" ? "输入精确学号/工号/课程号，如 S2024001、T1001、CS101" : "输入姓名、课程、奖项、竞赛或不良关键词，如 蓝桥杯、缺席、算法"}" value="${esc(sf.query)}" />
             <select id="q-target">
               <option value="all" ${sf.target === "all" ? "selected" : ""}>全部实体</option>
               <option value="student" ${sf.target === "student" ? "selected" : ""}>仅学生</option>
@@ -1143,8 +1147,8 @@
                             <button class="btn btn-sm btn-outline btn-open-stu-search" data-sid="${esc(r.student_id)}">查看详情</button>
                           </div>
                           <div class="card-sub" style="margin-top:6px;">GPA: <strong>${r.gpa}</strong> · 平均分: ${r.avg_score} · 出勤率: ${r.attendance_rate}% · ${esc(item.matched_field)}</div>
-                          ${achs ? `<div style="font-size:12.5px;margin-top:4px;">🏆 成果：${highlightText(achs, q)}</div>` : ""}
-                          ${mcs ? `<div style="font-size:12.5px;margin-top:4px;color:#c92a2a;">⚠️ 不良：${highlightText(mcs, q)}</div>` : ""}
+                          ${achs ? `<div style="font-size:var(--font-secondary);margin-top:4px;">🏆 成果：${highlightText(achs, q)}</div>` : ""}
+                          ${mcs ? `<div style="font-size:var(--font-secondary);margin-top:4px;color:#c92a2a;">⚠️ 不良：${highlightText(mcs, q)}</div>` : ""}
                         </div>
                       `;
                     }
@@ -1414,7 +1418,7 @@
                         ${!item.read ? `<button class="btn btn-sm btn-primary btn-mark-read" data-nid="${esc(item.notification_id)}">标记已读</button>` : ""}
                       </div>
                     </div>
-                    <div style="margin-top:8px;font-size:13px;">${esc(item.content)}</div>
+                    <div style="margin-top:8px;font-size:var(--font-body);">${esc(item.content)}</div>
                     <div class="card-sub" style="margin-top:6px;">来自：${esc(item.sender_name)} · 目标范围：${esc(item.target_label)}</div>
                   </div>
                 `

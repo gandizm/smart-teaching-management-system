@@ -19,33 +19,33 @@
       </div>
 
       <nav class="nav-menu" id="nav-menu">
-        <button class="nav-item active" data-view="dashboard">
-          <span class="nav-icon">📊</span><span>总览数据大屏</span>
+        <button class="nav-item active" data-view="dashboard" aria-label="总览数据大屏" title="总览数据大屏">
+          <span class="nav-icon" aria-hidden="true">📊</span><span class="nav-label">总览数据大屏</span>
         </button>
-        <button class="nav-item" data-view="courses">
-          <span class="nav-icon">📚</span><span>教务与课程管理</span>
+        <button class="nav-item" data-view="courses" aria-label="教务与课程管理" title="教务与课程管理">
+          <span class="nav-icon" aria-hidden="true">📚</span><span class="nav-label">教务与课程管理</span>
         </button>
-        <button class="nav-item" data-view="teachers">
-          <span class="nav-icon">👨‍🏫</span><span>教师与教学活动</span>
+        <button class="nav-item" data-view="teachers" aria-label="教师与教学活动" title="教师与教学活动">
+          <span class="nav-icon" aria-hidden="true">👨‍🏫</span><span class="nav-label">教师与教学活动</span>
         </button>
-        <button class="nav-item" data-view="students">
-          <span class="nav-icon">🎓</span><span>学生档案与成绩</span>
+        <button class="nav-item" data-view="students" aria-label="学生档案与成绩" title="学生档案与成绩">
+          <span class="nav-icon" aria-hidden="true">🎓</span><span class="nav-label">学生档案与成绩</span>
         </button>
-        <button class="nav-item" data-view="search">
-          <span class="nav-icon">🔍</span><span>智能查找中心</span>
+        <button class="nav-item" data-view="search" aria-label="智能查找中心" title="智能查找中心">
+          <span class="nav-icon" aria-hidden="true">🔍</span><span class="nav-label">智能查找中心</span>
         </button>
-        <button class="nav-item" data-view="warnings">
-          <span class="nav-icon">⚠️</span><span>智慧学业预警</span>
+        <button class="nav-item" data-view="warnings" aria-label="智慧学业预警" title="智慧学业预警">
+          <span class="nav-icon" aria-hidden="true">⚠️</span><span class="nav-label">智慧学业预警</span>
         </button>
-        <button class="nav-item" data-view="notifications">
-          <span class="nav-icon">📨</span><span>多通道通知中心</span>
+        <button class="nav-item" data-view="notifications" aria-label="多通道通知中心" title="多通道通知中心">
+          <span class="nav-icon" aria-hidden="true">📨</span><span class="nav-label">多通道通知中心</span>
           <span class="nav-badge hidden" id="nav-unread-badge">0</span>
         </button>
-        <button class="nav-item" data-view="benchmark">
-          <span class="nav-icon">⚡</span><span>算法性能实验室</span>
+        <button class="nav-item" data-view="benchmark" aria-label="算法性能实验室" title="算法性能实验室">
+          <span class="nav-icon" aria-hidden="true">⚡</span><span class="nav-label">算法性能实验室</span>
         </button>
-        <button class="nav-item" data-view="io">
-          <span class="nav-icon">💾</span><span>数据 I/O 与日志</span>
+        <button class="nav-item" data-view="io" aria-label="数据 I/O 与日志" title="数据 I/O 与日志">
+          <span class="nav-icon" aria-hidden="true">💾</span><span class="nav-label">数据 I/O 与日志</span>
         </button>
       </nav>
 
@@ -71,6 +71,7 @@
             <input
               type="text"
               id="topbar-search-input"
+              aria-label="搜索学号、姓名或关键词"
               placeholder="搜索学号、姓名或关键词"
             />
             <button class="btn btn-sm btn-primary" id="topbar-search-btn">检索</button>
@@ -84,7 +85,8 @@
           <button class="btn btn-sm btn-outline" id="open-login-btn">密码登录</button>
 
           <button class="btn btn-sm btn-outline inbox-btn" id="open-inbox-btn" title="查看当前角色收件箱">
-            🔔 收件箱 <span class="inbox-count hidden" id="topbar-unread-badge">0</span>
+            <span class="button-icon" aria-hidden="true">🔔</span>
+            收件箱 <span class="inbox-count hidden" id="topbar-unread-badge">0</span>
           </button>
         </div>
       </header>
@@ -104,7 +106,7 @@
     <div class="drawer-panel">
       <div class="drawer-header">
         <h2 id="drawer-title">详情</h2>
-        <button class="btn-icon" id="drawer-close-btn">✕</button>
+        <button class="btn-icon" id="drawer-close-btn" aria-label="关闭详情">✕</button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
     </div>
@@ -115,7 +117,7 @@
     <div class="modal-card">
       <div class="modal-header">
         <h3 id="modal-title">操作</h3>
-        <button class="btn-icon" id="modal-close-btn">✕</button>
+        <button class="btn-icon" id="modal-close-btn" aria-label="关闭弹窗">✕</button>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>
