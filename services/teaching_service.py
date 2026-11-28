@@ -7,7 +7,6 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from core.algorithms.searching import binary_search_range, hash_exact_search
 from core.algorithms.sorting import sort_records
 from core.algorithms.string_matching import kmp_search
 from core.data_structures.binary_heap import BinaryHeap
@@ -23,6 +22,7 @@ from models.entities import (
     verify_password,
 )
 from services.data_generator import generate_demo_dataset
+from services.search import search_records
 from services.storage import (
     export_grades_csv,
     export_students_csv,
@@ -996,9 +996,6 @@ class TeachingService:
         self._persist()
         return self._enrich_student(student)
 
-    # ------------------------------------------------------------------
-    # Unified Search (Exact HashTable / Fuzzy Trie+KMP / Range BinarySearch)
-    # ------------------------------------------------------------------
     def search(
         self,
         mode: str = "fuzzy",
@@ -1009,177 +1006,17 @@ class TeachingService:
         course_id: str | None = None,
         min_severity: int | None = None,
     ) -> dict[str, Any]:
-        mode_clean = (mode or "fuzzy").strip().lower()
-        target_clean = (target or "all").strip().lower()
-        q = (query or "").strip()
-
-        if mode_clean == "exact":
-            t0 = time.perf_counter()
-            results: list[dict[str, Any]] = []
-            comparisons = 0
-            q_upper = q.upper()
-
-            if target_clean in ("all", "student") and q:
-                found, stu, cmp_c, _ = hash_exact_search(self.student_table, q_upper)
-                comparisons += cmp_c
-                if found and stu:
-                    results.append({"entity_type": "student", "matched_field": "学号 (HashTable O(1))", "record": self._enrich_student(stu)})
-            if target_clean in ("all", "teacher") and q:
-                found, tea, cmp_c, _ = hash_exact_search(self.teacher_table, q_upper)
-                comparisons += cmp_c
-                if found and tea:
-                    results.append({"entity_type": "teacher", "matched_field": "工号 (HashTable O(1))", "record": self._enrich_teacher(tea)})
-            if target_clean in ("all", "course") and q:
-                found, crs, cmp_c, _ = hash_exact_search(self.course_table, q_upper)
-                comparisons += cmp_c
-                if found and crs:
-                    results.append({"entity_type": "course", "matched_field": "课程号 (HashTable O(1))", "record": crs})
-
-            # Fallback exact full-name lookup via Trie exact search when user types exact name
-            if not results and q:
-                trie_ids, trie_steps = self.search_trie.search_exact(q)
-                comparisons += trie_steps
-                for rid in trie_ids:
-                    if rid.startswith("S") and target_clean in ("all", "student"):
-                        stu = self.student_table.get(rid)
-                        if stu and stu["name"].lower() == q.lower():
-                            results.append({"entity_type": "student", "matched_field": "姓名精确命中", "record": self._enrich_student(stu)})
-                    elif rid.startswith("T") and target_clean in ("all", "teacher"):
-                        tea = self.teacher_table.get(rid)
-                        if tea and tea["name"].lower() == q.lower():
-                            results.append({"entity_type": "teacher", "matched_field": "教师姓名精确命中", "record": self._enrich_teacher(tea)})
-
-            elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
-            return {
-                "mode": "exact",
-                "query": q,
-                "results": results,
-                "metrics": {
-                    "algorithm": "HashTable O(1) 链地址法精确检索",
-                    "comparisons": comparisons,
-                    "elapsed_ms": elapsed_ms,
-                    "hit_count": len(results),
-                },
-            }
-
-        if mode_clean == "range":
-            lo = 0.0 if min_gpa is None else float(min_gpa)
-            hi = 4.0 if max_gpa is None else float(max_gpa)
-            sort_res = sort_records(self.student_table.values(), [(lambda s: s.get("gpa", 0.0), False)], "merge")
-            matched, cmp_c, bin_ms = binary_search_range(sort_res.items, lambda s: s.get("gpa", 0.0), lo, hi)
-            results = []
-            for stu in reversed(matched):
-                if course_id and all(e["course_id"] != course_id for e in stu.get("enrollments", [])):
-                    continue
-                if min_severity is not None and stu.get("max_misconduct_severity", 0) < min_severity:
-                    continue
-                results.append({"entity_type": "student", "matched_field": f"GPA ∈ [{lo:.2f}, {hi:.2f}]", "record": self._enrich_student(stu)})
-            return {
-                "mode": "range",
-                "query": f"GPA [{lo:.2f}, {hi:.2f}]",
-                "results": results,
-                "metrics": {
-                    "algorithm": "MergeSort + 二分下界/上界区间查找 (O(log n))",
-                    "comparisons": cmp_c,
-                    "elapsed_ms": bin_ms,
-                    "hit_count": len(results),
-                },
-            }
-
-        # Fuzzy search: Trie prefix index + KMP substring verification + highlight spans
-        t0 = time.perf_counter()
-        results = []
-        total_comparisons = 0
-        if q:
-            candidate_ids, trie_steps = self.search_trie.search_prefix(q, limit=250)
-            total_comparisons += trie_steps
-            seen_ids: dict[str, bool] = {}
-
-            def _scan_text(text: str) -> tuple[bool, list[int]]:
-                nonlocal total_comparisons
-                pos, cmp_c = kmp_search(text, q)
-                total_comparisons += cmp_c
-                return len(pos) > 0, pos
-
-            for rid in candidate_ids:
-                if rid in seen_ids:
-                    continue
-                seen_ids[rid] = True
-                if rid.startswith("S") and target_clean in ("all", "student"):
-                    stu = self.student_table.get(rid)
-                    if not stu:
-                        continue
-                    if course_id and all(e["course_id"] != course_id for e in stu.get("enrollments", [])):
-                        continue
-                    if min_severity is not None and stu.get("max_misconduct_severity", 0) < min_severity:
-                        continue
-                    summary_text = " | ".join(
-                        [
-                            stu["student_id"],
-                            stu["name"],
-                            stu.get("class_name", ""),
-                            " ".join(a.get("title", "") + a.get("level", "") for a in stu.get("achievements", [])),
-                            " ".join(m.get("description", "") + m.get("severity_label", "") for m in stu.get("misconduct_records", [])),
-                        ]
-                    )
-                    hit, positions = _scan_text(summary_text)
-                    if hit:
-                        results.append(
-                            {
-                                "entity_type": "student",
-                                "matched_field": "Trie+KMP 模糊命中",
-                                "highlight_query": q,
-                                "match_positions": positions,
-                                "record": self._enrich_student(stu),
-                            }
-                        )
-                elif rid.startswith("T") and target_clean in ("all", "teacher"):
-                    tea = self.teacher_table.get(rid)
-                    if not tea:
-                        continue
-                    if course_id and course_id not in tea.get("course_ids", []):
-                        continue
-                    summary_text = f"{tea['teacher_id']} {tea['name']} {tea.get('title', '')} {' '.join(tea.get('course_ids', []))}"
-                    hit, positions = _scan_text(summary_text)
-                    if hit:
-                        results.append(
-                            {
-                                "entity_type": "teacher",
-                                "matched_field": "Trie+KMP 模糊命中",
-                                "highlight_query": q,
-                                "match_positions": positions,
-                                "record": self._enrich_teacher(tea),
-                            }
-                        )
-                elif target_clean in ("all", "course"):
-                    crs = self.course_table.get(rid)
-                    if not crs:
-                        continue
-                    summary_text = f"{crs['course_id']} {crs['name']} {crs.get('description', '')}"
-                    hit, positions = _scan_text(summary_text)
-                    if hit:
-                        results.append(
-                            {
-                                "entity_type": "course",
-                                "matched_field": "Trie+KMP 模糊命中",
-                                "highlight_query": q,
-                                "match_positions": positions,
-                                "record": crs,
-                            }
-                        )
-
-        elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
-        return {
-            "mode": "fuzzy",
-            "query": q,
-            "results": results,
-            "metrics": {
-                "algorithm": "Trie 前缀索引 + KMP 模式匹配",
-                "comparisons": total_comparisons,
-                "elapsed_ms": elapsed_ms,
-                "hit_count": len(results),
-            },
-        }
+        # 保留 Flask 使用的入口，三种查找的实现集中在 services/search.py。
+        return search_records(
+            self,
+            mode=mode,
+            target=target,
+            query=query,
+            min_gpa=min_gpa,
+            max_gpa=max_gpa,
+            course_id=course_id,
+            min_severity=min_severity,
+        )
 
     # ------------------------------------------------------------------
     # Academic Warnings (BinaryHeap Top-K)
