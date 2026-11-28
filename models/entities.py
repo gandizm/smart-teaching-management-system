@@ -98,8 +98,39 @@ def recompute_teacher_metrics(teacher: dict[str, Any]) -> dict[str, Any]:
     return teacher
 
 
+def _recompute_course_grade(
+    enrollment: dict[str, Any],
+    course: dict[str, Any],
+    attendance: list[dict[str, Any]],
+) -> float:
+    """就地更新一门课的分项、总评和绩点，回传其学分供 GPA 汇总。"""
+    regular_weight = float(course.get("regular_weight", 0.4))
+    exam_weight = float(course.get("exam_weight", 0.6))
+    credits = float(course.get("credits", 3.0))
+
+    # 有逐次考勤时按明细算考勤分，其余情况使用选课记录里的录入分。
+    if attendance:
+        points = [ATTENDANCE_POINTS.get(record.get("status", "出勤"), 100.0) for record in attendance]
+        enrollment["attendance_score"] = round(sum(points) / len(points), 1)
+    else:
+        enrollment["attendance_score"] = round(float(enrollment.get("attendance_score", 92.0)), 1)
+    enrollment["homework_score"] = round(float(enrollment.get("homework_score", 85.0)), 1)
+
+    if enrollment.get("manual_regular_override"):
+        enrollment["regular_score"] = round(float(enrollment.get("regular_score", 85.0)), 1)
+    else:
+        enrollment["regular_score"] = round(enrollment["attendance_score"] * 0.4 + enrollment["homework_score"] * 0.6, 1)
+
+    # 分项先保留一位小数，再用课程权重计算总评和绩点。
+    enrollment["exam_score"] = round(float(enrollment.get("exam_score", 80.0)), 1)
+    final_score = round(enrollment["regular_score"] * regular_weight + enrollment["exam_score"] * exam_weight, 1)
+    enrollment["final_score"] = final_score
+    enrollment["grade_point"] = score_to_grade_point(final_score)
+    return credits
+
+
 def recompute_student_metrics(student: dict[str, Any], courses_by_id: dict[str, dict[str, Any]]) -> dict[str, Any]:
-    """Recompute enrollment scores, GPA, attendance rate, misconduct/achievement totals, and warning risk."""
+    """从该生的考勤、各科录入值和发展记录重新计算档案里的汇总字段。"""
     attendance_records: list[dict[str, Any]] = student.get("attendance_records", [])
     att_by_course: dict[str, list[dict[str, Any]]] = {}
     absent_count = 0
@@ -138,35 +169,15 @@ def recompute_student_metrics(student: dict[str, Any], courses_by_id: dict[str, 
 
     for enr in enrollments:
         cid = enr["course_id"]
-        course = courses_by_id.get(cid, {})
-        reg_w = float(course.get("regular_weight", 0.4))
-        exam_w = float(course.get("exam_weight", 0.6))
-        credits = float(course.get("credits", 3.0))
-
-        course_att = att_by_course.get(cid, [])
-        if course_att:
-            pts = [ATTENDANCE_POINTS.get(r.get("status", "出勤"), 100.0) for r in course_att]
-            enr["attendance_score"] = round(sum(pts) / len(pts), 1)
-        else:
-            enr["attendance_score"] = round(float(enr.get("attendance_score", 92.0)), 1)
-
-        enr["homework_score"] = round(float(enr.get("homework_score", 85.0)), 1)
-        if not enr.get("manual_regular_override"):
-            enr["regular_score"] = round(enr["attendance_score"] * 0.4 + enr["homework_score"] * 0.6, 1)
-        else:
-            enr["regular_score"] = round(float(enr.get("regular_score", 85.0)), 1)
-
-        enr["exam_score"] = round(float(enr.get("exam_score", 80.0)), 1)
-        enr["final_score"] = round(enr["regular_score"] * reg_w + enr["exam_score"] * exam_w, 1)
-        gp = score_to_grade_point(enr["final_score"])
-        enr["grade_point"] = gp
-
-        if enr["final_score"] < 60.0:
+        credits = _recompute_course_grade(enr, courses_by_id.get(cid, {}), att_by_course.get(cid, []))
+        final_score = enr["final_score"]
+        if final_score < 60.0:
             failed_count += 1
         total_credits += credits
-        weighted_gp += gp * credits
-        score_sum += enr["final_score"]
+        weighted_gp += enr["grade_point"] * credits
+        score_sum += final_score
 
+    # GPA 按学分加权，平均总评按选课门数计算。
     gpa = round(weighted_gp / total_credits, 2) if total_credits > 0 else 0.0
     avg_score = round(score_sum / len(enrollments), 1) if enrollments else 0.0
 

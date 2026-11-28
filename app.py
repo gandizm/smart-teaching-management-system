@@ -11,7 +11,7 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, g, jsonify, request, send_from_directory
 
 from core.algorithms.benchmark import (
     run_exact_search_benchmark,
@@ -69,6 +69,18 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
     resolved_data_path = Path(data_path) if data_path else (BASE_DIR / "data" / "database.json")
     service = TeachingService(data_path=resolved_data_path, auto_persist=auto_persist)
     app.config["TEACHING_SERVICE"] = service
+
+    @app.before_request
+    def lock_writes() -> None:
+        # 成绩、考勤和备份恢复写同一份数据，排队处理可避免两个快照相互覆盖。
+        if request.method in ("POST", "PUT", "DELETE") and request.path.startswith("/api/"):
+            service.write_lock.acquire()
+            g.write_locked = True
+
+    @app.teardown_request
+    def unlock_writes(_error) -> None:
+        if g.pop("write_locked", False):
+            service.write_lock.release()
 
     @app.get("/")
     def index() -> Response:
@@ -239,6 +251,7 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
 
     @app.put("/api/students/<student_id>/grades/<course_id>")
     def api_update_grade(student_id: str, course_id: str):
+        # Flask 只收表单和记录操作者，录入规则与保存都由 TeachingService 执行。
         body = request.get_json(silent=True) or {}
         actor_id, _ = _actor()
         try:

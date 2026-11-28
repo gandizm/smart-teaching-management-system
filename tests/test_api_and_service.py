@@ -1,6 +1,9 @@
 """End-to-end tests for TeachingService and Flask REST API."""
 
 import json
+from pathlib import Path
+
+import pytest
 
 from app import create_app
 
@@ -75,6 +78,57 @@ def test_teaching_and_learning_actions_cascade_recalculation(tmp_path):
     )
     assert ach.status_code == 201
     assert ach.get_json()["data"]["achievement_score"] >= 35
+
+
+def test_grade_input_preserves_null_and_attendance_rules(tmp_path):
+    client, service = _make_client(tmp_path)
+    student = service.get_student("S2024001")
+    enrollment = student["enrollments"][0]
+    course_id = enrollment["course_id"]
+    url = f"/api/students/S2024001/grades/{course_id}"
+
+    def record_grade(fields):
+        response = client.put(url, json=fields)
+        assert response.status_code == 200
+        return response.get_json()["data"]["enrollments"][0]
+
+    manual = record_grade({"regular_score": "91.4", "exam_score": 90})
+    assert manual["manual_regular_override"]
+    assert manual["regular_score"] == 91.4
+    with_nulls = record_grade({"homework_score": None, "regular_score": 30, "exam_score": None})
+    assert with_nulls == manual
+
+    changed = record_grade({"attendance_score": 0, "homework_score": 0})
+    assert not changed["manual_regular_override"]
+    assert changed["homework_score"] == 0
+    assert changed["attendance_score"] == enrollment["attendance_score"]
+    assert changed["regular_score"] == round(enrollment["attendance_score"] * 0.4, 1)
+    assert create_app(service.data_path, auto_persist=False).config["TEACHING_SERVICE"].get_student(
+        "S2024001"
+    )["enrollments"][0] == changed
+
+
+def test_failed_grade_update_keeps_student_log_and_snapshot(tmp_path, monkeypatch):
+    client, service = _make_client(tmp_path)
+    original = service.get_student("S2024001")
+    url = f"/api/students/S2024001/grades/{original['enrollments'][0]['course_id']}"
+    old_bytes = service.data_path.read_bytes()
+    old_logs = service.audit_logs.to_list()
+
+    invalid = client.put(url, json={"homework_score": 20, "exam_score": 101})
+    assert invalid.status_code == 400
+    assert service.get_student("S2024001") == original
+
+    def fail_replace(temporary, destination):
+        raise OSError("模拟存档无法替换")
+
+    monkeypatch.setattr(Path, "replace", fail_replace)
+    with pytest.raises(OSError, match="模拟存档无法替换"):
+        client.put(url, json={"exam_score": 99})
+    assert service.get_student("S2024001") == original
+    assert service.audit_logs.to_list() == old_logs
+    assert service.data_path.read_bytes() == old_bytes
+    assert not list(tmp_path.glob(".saving-*.json"))
 
 
 def test_search_sorting_warnings_and_simulated_notifications(tmp_path):

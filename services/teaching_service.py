@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import time
+from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
+from threading import RLock
 from typing import Any
 
 from core.algorithms.sorting import sort_records
@@ -22,6 +24,7 @@ from models.entities import (
     verify_password,
 )
 from services.data_generator import generate_demo_dataset
+from services.grades import apply_grade_input
 from services.search import search_records
 from services.storage import (
     export_grades_csv,
@@ -31,6 +34,8 @@ from services.storage import (
     parse_csv_bytes,
     save_json_file,
 )
+
+AUDIT_LOG_LIMIT = 250
 
 
 def _now_str() -> str:
@@ -43,6 +48,7 @@ class TeachingService:
     def __init__(self, data_path: Path | str | None = None, auto_persist: bool = True) -> None:
         self.data_path = Path(data_path) if data_path else Path("data/database.json")
         self.auto_persist = auto_persist
+        self.write_lock = RLock()
 
         self.course_table = HashTable(16)
         self.teacher_table = HashTable(32)
@@ -50,7 +56,7 @@ class TeachingService:
         self.user_table = HashTable(256)
         self.search_trie = Trie()
         self.graph_index = AdjacencyGraphIndex()
-        self.audit_logs = DoublyLinkedList(max_size=250)
+        self.audit_logs = DoublyLinkedList(max_size=AUDIT_LOG_LIMIT)
         self.notifications: list[dict[str, Any]] = []
         self.meta: dict[str, Any] = {}
 
@@ -61,20 +67,18 @@ class TeachingService:
             payload = generate_demo_dataset()
             self._load_payload(payload, persist=self.auto_persist)
 
-    def _persist(self) -> None:
+    def _persist(self, snapshot: dict[str, Any] | None = None) -> None:
+        """平常导出内存中的记录。成绩录入也可传入已重算的候选快照。"""
         if not self.auto_persist:
             return
-        save_json_file(self.data_path, self.export_payload())
+        save_json_file(self.data_path, self.export_payload() if snapshot is None else snapshot)
 
     def _log_action(self, actor: str, action: str, detail: str) -> None:
-        self.audit_logs.append(
-            {
-                "timestamp": _now_str(),
-                "actor": actor,
-                "action": action,
-                "detail": detail,
-            }
-        )
+        self.audit_logs.append(self._action_entry(actor, action, detail))
+
+    @staticmethod
+    def _action_entry(actor: str, action: str, detail: str) -> dict[str, str]:
+        return {"timestamp": _now_str(), "actor": actor, "action": action, "detail": detail}
 
     def _index_student_trie(self, student: dict[str, Any], courses_by_id: dict[str, dict[str, Any]]) -> None:
         sid = student["student_id"]
@@ -265,7 +269,7 @@ class TeachingService:
             "course_hash_table": self.course_table.stats(),
             "search_trie": self.search_trie.stats(),
             "graph_index": self.graph_index.stats(),
-            "audit_linked_list": {"size": self.audit_logs.size, "max_size": 250},
+            "audit_linked_list": {"size": self.audit_logs.size, "max_size": AUDIT_LOG_LIMIT},
         }
 
     def get_overview(self) -> dict[str, Any]:
@@ -870,46 +874,43 @@ class TeachingService:
         payload: dict[str, Any],
         actor: str = "teacher",
     ) -> dict[str, Any]:
-        student = self.student_table.get(student_id)
-        if not student:
-            raise KeyError(f"学生 {student_id} 不存在")
-        cid = course_id.strip().upper()
-        target_enr = None
-        for enr in student.get("enrollments", []):
-            if enr["course_id"] == cid:
-                target_enr = enr
-                break
-        if target_enr is None:
-            raise KeyError(f"学生 {student_id} 未选修课程 {cid}")
+        """找到选课，在学生副本上录入、重算，再提交成绩和日志。"""
+        with self.write_lock:
+            student = self.student_table.get(student_id)
+            if not student:
+                raise KeyError(f"学生 {student_id} 不存在")
+            cid = course_id.strip().upper()
+            draft = deepcopy(student)
+            enrollment = next((e for e in draft.get("enrollments", []) if e["course_id"] == cid), None)
+            if enrollment is None:
+                raise KeyError(f"学生 {student_id} 未选修课程 {cid}")
 
-        def clamp_score(val: Any) -> float:
-            num = float(val)
-            if num < 0 or num > 100:
-                raise ValueError("成绩必须在 0 到 100 之间")
-            return round(num, 1)
+            apply_grade_input(enrollment, payload)
+            # GPA 和预警由所有选课共同决定，录入一门也要重算该生的汇总。
+            courses_by_id = {course["course_id"]: course for course in self.course_table.values()}
+            recompute_student_metrics(draft, courses_by_id)
 
-        if "homework_score" in payload and payload["homework_score"] is not None:
-            target_enr["homework_score"] = clamp_score(payload["homework_score"])
-            target_enr["manual_regular_override"] = False
-        if "attendance_score" in payload and payload["attendance_score"] is not None:
-            target_enr["attendance_score"] = clamp_score(payload["attendance_score"])
-            target_enr["manual_regular_override"] = False
-        if "regular_score" in payload and payload["regular_score"] is not None:
-            if "homework_score" not in payload and "attendance_score" not in payload:
-                target_enr["regular_score"] = clamp_score(payload["regular_score"])
-                target_enr["manual_regular_override"] = True
-        if "exam_score" in payload and payload["exam_score"] is not None:
-            target_enr["exam_score"] = clamp_score(payload["exam_score"])
+            result = self._enrich_student(draft)
+            log = self._action_entry(
+                actor,
+                "UPDATE_GRADE",
+                f"更新 {student_id} {cid} 成绩 -> 总评 {enrollment['final_score']} (GPA {draft['gpa']})",
+            )
+            self._commit_grade(student, draft, log)
+            return result
 
-        courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
-        recompute_student_metrics(student, courses_by_id)
-        self._log_action(
-            actor,
-            "UPDATE_GRADE",
-            f"更新 {student_id} {cid} 成绩 -> 总评 {target_enr['final_score']} (GPA {student['gpa']})",
-        )
-        self._persist()
-        return self._enrich_student(student)
+    def _commit_grade(self, student: dict[str, Any], draft: dict[str, Any], log: dict[str, str]) -> None:
+        # 快照只替换本次修改的学生。成绩和日志落盘成功后再更新内存。
+        if self.auto_persist:
+            snapshot = self.export_payload()
+            snapshot["students"] = [
+                draft if row["student_id"] == draft["student_id"] else row
+                for row in snapshot["students"]
+            ]
+            snapshot["audit_logs"] = [*snapshot["audit_logs"], log][-AUDIT_LOG_LIMIT:]
+            self._persist(snapshot)
+        student.update(draft)
+        self.audit_logs.append(log)
 
     def add_misconduct(self, student_id: str, payload: dict[str, Any], actor: str = "admin") -> dict[str, Any]:
         student = self.student_table.get(student_id)

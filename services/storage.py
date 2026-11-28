@@ -6,14 +6,24 @@ import csv
 import io
 import json
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 
 def save_json_file(filepath: Path, payload: dict[str, Any]) -> None:
-    """Persist full system dataset to JSON."""
+    """写完同目录的临时文件再替换正式 JSON，写入中断时保留上次存档。"""
     filepath.parent.mkdir(parents=True, exist_ok=True)
-    with filepath.open("w", encoding="utf-8") as f:
-        json.dump(payload, f, ensure_ascii=False, indent=2)
+    temporary = None
+    try:
+        with NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=filepath.parent, prefix=".saving-", suffix=".json", delete=False
+        ) as stream:
+            temporary = Path(stream.name)
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+        temporary.replace(filepath)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def load_json_file(filepath: Path) -> dict[str, Any]:
