@@ -1,29 +1,47 @@
 /**
- * Zero-dependency high-DPI Canvas chart engine for Smart Teaching System.
+ * Canvas 图表。按容器的实际尺寸绘制，在投影或缩放窗口时重新取样。
  */
 window.SmartCharts = (function () {
-  const PALETTE = ["#3b5bdb", "#0ca678", "#f59f00", "#e03131", "#0c8599", "#7950f2"];
+  const PALETTE = ["#254f88", "#087b58", "#bf7515", "#b62930", "#147889", "#654bb0"];
+  const chartRenderers = new WeakMap();
+  const resize = new ResizeObserver((entries) => {
+    for (const { target } of entries) {
+      if (!target.isConnected) {
+        resize.unobserve(target);
+        chartRenderers.delete(target);
+      } else if (target.clientWidth && target.clientHeight) {
+        chartRenderers.get(target)();
+      }
+    }
+  });
+
+  function watchChart(container, paint) {
+    if (!container) return;
+    chartRenderers.set(container, paint);
+    resize.observe(container);
+    if (container.clientWidth && container.clientHeight) paint();
+  }
 
   function setupCanvas(container) {
-    container.innerHTML = "";
     const canvas = document.createElement("canvas");
     const tooltip = document.createElement("div");
     tooltip.className = "chart-tooltip hidden";
-    container.appendChild(canvas);
-    container.appendChild(tooltip);
-
-    const rect = container.getBoundingClientRect();
-    const width = Math.max(280, Math.floor(rect.width || 480));
-    const height = Math.max(220, Math.floor(rect.height || 280));
+    const { width, height } = container.getBoundingClientRect();
     const dpr = window.devicePixelRatio || 1;
-    canvas.width = width * dpr;
-    canvas.height = height * dpr;
-    canvas.style.width = width + "px";
-    canvas.style.height = height + "px";
+    canvas.width = Math.max(1, Math.round(width * dpr));
+    canvas.height = Math.max(1, Math.round(height * dpr));
+    container.replaceChildren(canvas, tooltip);
 
     const ctx = canvas.getContext("2d");
-    ctx.scale(dpr, dpr);
-    return { canvas, ctx, tooltip, width, height };
+    // 绘图仍使用 CSS 像素。缩放按取整后的画布计算，以适应 125% 等非整数倍率。
+    ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
+    const style = getComputedStyle(container);
+    const font = (size, weight = 400) => `${weight} ${size}px ${style.fontFamily}`;
+    return {
+      canvas, ctx, tooltip, width, height, font,
+      ink: style.getPropertyValue("--text-muted").trim(),
+      grid: style.getPropertyValue("--border").trim(),
+    };
   }
 
   function attachTooltip(canvas, tooltip, hitAreas) {
@@ -63,7 +81,8 @@ window.SmartCharts = (function () {
       if (hit) {
         tooltip.textContent = hit.text;
         tooltip.classList.remove("hidden");
-        tooltip.style.left = Math.min(rect.width - 140, Math.max(8, mx + 10)) + "px";
+        const maxLeft = Math.max(0, rect.width - tooltip.offsetWidth - 4);
+        tooltip.style.left = Math.min(maxLeft, mx + 10) + "px";
         tooltip.style.top = Math.max(6, my - 30) + "px";
       } else {
         tooltip.classList.add("hidden");
@@ -81,13 +100,34 @@ window.SmartCharts = (function () {
     return Number(val).toFixed(2).replace(/\.?0+$/, "");
   }
 
+  function axisMaximum(seriesList, limit) {
+    let largest = 0;
+    for (const series of seriesList) {
+      for (const value of series.data) {
+        if (value > largest) largest = value;
+      }
+    }
+    if (limit && largest <= limit) return limit;
+    if (!largest) return 10;
+    // 四段等距刻度，向上取整到易读的数量级。
+    const interval = 10 ** Math.floor(Math.log10(largest / 4));
+    return Math.ceil(largest / (4 * interval)) * 4 * interval;
+  }
+
+  function fitLabel(ctx, value, maxWidth) {
+    let label = String(value);
+    if (ctx.measureText(label).width <= maxWidth) return label;
+    while (label && ctx.measureText(label + "…").width > maxWidth) label = label.slice(0, -1);
+    return label ? label + "…" : "";
+  }
+
   function drawBarChart(container, labels, seriesList, options = {}) {
-    if (!container) return;
-    const { canvas, ctx, tooltip, width, height } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "13px sans-serif";
-      ctx.fillText("暂无图表数据", width / 2 - 40, height / 2);
+      ctx.fillStyle = ink;
+      ctx.font = font(14);
+      ctx.textAlign = "center";
+      ctx.fillText("暂无图表数据", width / 2, height / 2);
       return;
     }
 
@@ -95,33 +135,25 @@ window.SmartCharts = (function () {
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
-    let maxVal = 0;
-    seriesList.forEach((s) => {
-      s.data.forEach((v) => {
-        if (v !== null && v !== undefined && v > maxVal) maxVal = v;
-      });
-    });
-    if (options.maxY) maxVal = Math.max(maxVal, options.maxY);
-    if (maxVal <= 0) maxVal = 10;
-    const yMax = maxVal * 1.15;
+    const yMax = axisMaximum(seriesList, options.maxY);
 
     // Legend
     let lx = pad.left;
-    ctx.font = "12px sans-serif";
+    ctx.font = font(13);
     seriesList.forEach((s, idx) => {
       const color = s.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
       ctx.fillRect(lx, 10, 12, 12);
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = ink;
       ctx.fillText(s.name || "数值", lx + 16, 20);
       lx += ctx.measureText(s.name || "数值").width + 36;
     });
 
     // Grid lines & Y axis
     const ticks = 4;
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.fillStyle = "#64748b";
-    ctx.font = "11px sans-serif";
+    ctx.strokeStyle = grid;
+    ctx.fillStyle = ink;
+    ctx.font = font(12);
     for (let t = 0; t <= ticks; t++) {
       const yVal = (yMax / ticks) * t;
       const y = pad.top + plotH - (plotH * t) / ticks;
@@ -162,8 +194,8 @@ window.SmartCharts = (function () {
         ctx.fill();
 
         if (seriesCount <= 2) {
-          ctx.fillStyle = "#334155";
-          ctx.font = "11px sans-serif";
+          ctx.fillStyle = ink;
+          ctx.font = font(12, 600);
           ctx.textAlign = "center";
           ctx.fillText(formatNumber(val) + (options.unit || ""), x + maxBarW / 2, y - 5);
         }
@@ -179,10 +211,10 @@ window.SmartCharts = (function () {
       });
 
       // X axis label
-      ctx.fillStyle = "#475569";
-      ctx.font = "11.5px sans-serif";
+      ctx.fillStyle = ink;
+      ctx.font = font(12);
       ctx.textAlign = "center";
-      const shortLabel = String(label).length > 10 ? String(label).slice(0, 9) + "…" : String(label);
+      const shortLabel = fitLabel(ctx, label, groupW - 5);
       ctx.fillText(shortLabel, pad.left + i * groupW + groupW / 2, pad.top + plotH + 18);
     });
 
@@ -190,38 +222,29 @@ window.SmartCharts = (function () {
   }
 
   function drawLineChart(container, labels, seriesList, options = {}) {
-    if (!container) return;
-    const { canvas, ctx, tooltip, width, height } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) return;
 
     const pad = { top: 34, right: 20, bottom: 42, left: 52 };
     const plotW = width - pad.left - pad.right;
     const plotH = height - pad.top - pad.bottom;
 
-    let maxVal = 0;
-    seriesList.forEach((s) => {
-      s.data.forEach((v) => {
-        if (v !== null && v !== undefined && v > maxVal) maxVal = v;
-      });
-    });
-    if (options.maxY) maxVal = Math.max(maxVal, options.maxY);
-    if (maxVal <= 0) maxVal = 100;
-    const yMax = maxVal * 1.12;
+    const yMax = axisMaximum(seriesList, options.maxY);
 
     let lx = pad.left;
-    ctx.font = "12px sans-serif";
+    ctx.font = font(13);
     seriesList.forEach((s, idx) => {
       const color = s.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
       ctx.fillRect(lx, 12, 14, 4);
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = ink;
       ctx.fillText(s.name, lx + 18, 19);
       lx += ctx.measureText(s.name).width + 38;
     });
 
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.fillStyle = "#64748b";
-    ctx.font = "11px sans-serif";
+    ctx.strokeStyle = grid;
+    ctx.fillStyle = ink;
+    ctx.font = font(12);
     for (let t = 0; t <= 4; t++) {
       const y = pad.top + plotH - (plotH * t) / 4;
       ctx.beginPath();
@@ -271,8 +294,8 @@ window.SmartCharts = (function () {
 
     labels.forEach((label, i) => {
       const x = labels.length > 1 ? pad.left + i * stepX : pad.left + plotW / 2;
-      ctx.fillStyle = "#475569";
-      ctx.font = "11.5px sans-serif";
+      ctx.fillStyle = ink;
+      ctx.font = font(12);
       ctx.textAlign = "center";
       ctx.fillText(String(label), x, pad.top + plotH + 18);
     });
@@ -281,19 +304,23 @@ window.SmartCharts = (function () {
   }
 
   function drawDonutChart(container, items, options = {}) {
-    if (!container) return;
-    const { canvas, ctx, tooltip, width, height } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, ink } = setupCanvas(container);
     const total = items.reduce((acc, it) => acc + (it.value || 0), 0);
     if (total <= 0) {
-      ctx.fillStyle = "#64748b";
-      ctx.font = "13px sans-serif";
-      ctx.fillText("暂无分布数据", width / 2 - 40, height / 2);
+      ctx.fillStyle = ink;
+      ctx.font = font(14);
+      ctx.textAlign = "center";
+      ctx.fillText("暂无分布数据", width / 2, height / 2);
       return;
     }
 
-    const cx = Math.min(width * 0.36, 150);
-    const cy = height / 2;
-    const rOut = Math.min(cx - 18, height / 2 - 18);
+    const narrow = width < 400;
+    const legendRows = narrow ? Math.ceil(items.length / 2) : items.length;
+    const legendHeight = legendRows * 24;
+    const plotHeight = narrow ? height - legendHeight - 12 : height;
+    const cx = narrow ? width / 2 : Math.min(width * 0.36, 150);
+    const cy = plotHeight / 2;
+    const rOut = Math.max(1, Math.min(cx - 18, cy - 12));
     const rIn = rOut * 0.56;
     let start = -Math.PI / 2;
     const hitAreas = [];
@@ -326,34 +353,34 @@ window.SmartCharts = (function () {
 
     // Center label
     ctx.fillStyle = "#1e293b";
-    ctx.font = "bold 20px sans-serif";
+    ctx.font = font(22, 700);
     ctx.textAlign = "center";
     ctx.fillText(String(total), cx, cy + 4);
-    ctx.fillStyle = "#64748b";
-    ctx.font = "11.5px sans-serif";
+    ctx.fillStyle = ink;
+    ctx.font = font(13);
     ctx.fillText(options.centerLabel || "总计", cx, cy + 20);
 
-    // Legend on right
-    const legX = cx + rOut + 26;
-    let legY = Math.max(30, cy - (items.length * 26) / 2);
+    // 宽屏把图例放右侧，窄屏分两列放在圆环下方。
     ctx.textAlign = "left";
+    ctx.font = font(13);
     items.forEach((it, idx) => {
+      const legX = narrow ? 8 + (idx % 2) * width / 2 : cx + rOut + 22;
+      const legY = narrow ? plotHeight + Math.floor(idx / 2) * 24 : Math.max(12, cy - legendHeight / 2) + idx * 24;
+      const labelWidth = narrow ? width / 2 - 30 : width - legX - 22;
       const color = it.color || PALETTE[idx % PALETTE.length];
       ctx.fillStyle = color;
       ctx.fillRect(legX, legY, 12, 12);
-      ctx.fillStyle = "#334155";
-      ctx.font = "12.5px sans-serif";
+      ctx.fillStyle = ink;
       const pct = ((it.value / total) * 100).toFixed(1);
-      ctx.fillText(`${it.label}: ${it.value} (${pct}%)`, legX + 18, legY + 10);
-      legY += 26;
+      ctx.fillText(fitLabel(ctx, `${it.label} ${it.value} (${pct}%)`, labelWidth), legX + 18, legY + 11);
     });
 
     attachTooltip(canvas, tooltip, hitAreas);
   }
 
   return {
-    drawBarChart,
-    drawLineChart,
-    drawDonutChart,
+    drawBarChart: (container, ...args) => watchChart(container, () => drawBarChart(container, ...args)),
+    drawLineChart: (container, ...args) => watchChart(container, () => drawLineChart(container, ...args)),
+    drawDonutChart: (container, ...args) => watchChart(container, () => drawDonutChart(container, ...args)),
   };
 })();

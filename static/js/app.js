@@ -250,6 +250,26 @@
   // =========================================================================
   // 1. Dashboard View
   // =========================================================================
+  function courseScaleCard(course) {
+    const meetsRequirement = course.teacher_ok && course.student_ok;
+    const average = course.student_count ? course.avg_score : "—";
+    const attendance = course.student_count ? `${course.attendance_rate}%` : "—";
+    return `
+      <article class="course-check">
+        <div class="course-check-heading">
+          <strong>${esc(course.course_id)}</strong>
+          <span class="badge ${meetsRequirement ? "badge-ok" : "badge-danger"}">${meetsRequirement ? "达标" : "未达标"}</span>
+        </div>
+        <h3 class="course-check-name">${esc(course.name)}</h3>
+        <dl class="course-check-stats">
+          <div><dt>任课教师</dt><dd>${course.teacher_count} 人</dd></div>
+          <div><dt>选课学生</dt><dd>${course.student_count} 人</dd></div>
+        </dl>
+        <div class="card-sub">均分 ${average} · 出勤 ${attendance}</div>
+      </article>
+    `;
+  }
+
   async function renderDashboard() {
     const data = await Api.getOverview();
     refreshSidebarStats(data.ds_stats);
@@ -259,7 +279,7 @@
     main.innerHTML = `
       <div class="grid-4">
         <div class="card kpi-card">
-          <div class="kpi-label">开设课程 / 任课教师</div>
+          <div class="kpi-label">课程与任课教师</div>
           <div class="kpi-value">${kpi.course_count} 门 / ${kpi.teacher_count} 人</div>
           <div class="kpi-foot">${kpi.compliance_passed ? '<span class="badge badge-ok">全部课程 ≥3教师 & ≥70学生</span>' : '<span class="badge badge-warn">待核查规模</span>'}</div>
         </div>
@@ -270,7 +290,7 @@
         </div>
         <div class="card kpi-card">
           <div class="kpi-label">学业预警监测</div>
-          <div class="kpi-value" style="color:${kpi.warning_count > 0 ? '#e03131' : '#0ca678'}">${kpi.warning_count} 人</div>
+          <div class="kpi-value" style="color:${kpi.warning_count > 0 ? 'var(--rose)' : 'var(--emerald)'}">${kpi.warning_count} 人</div>
           <div class="kpi-foot">其中高危预警 <strong>${kpi.high_warning_count}</strong> 人（最大堆维护）</div>
         </div>
         <div class="card kpi-card">
@@ -283,27 +303,12 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">课程教学规模合规检查（设计要求第 5 条：同课教师 ≥3 人、学生 ≥70 人）</h3>
-            <div class="card-sub">由手写邻接表索引 AdjacencyGraphIndex 实时统计多对多关联边</div>
+            <h2 class="card-title">课程规模检查</h2>
+            <div class="card-sub">按任课和选课关系统计，每门课至少 3 名教师、70 名学生。</div>
           </div>
         </div>
-        <div class="grid-4">
-          ${data.course_compliance
-            .map(
-              (c) => `
-            <div class="card" style="box-shadow:none;background:#f8fafc;">
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <strong>${esc(c.course_id)}</strong>
-                <span class="badge ${c.teacher_ok && c.student_ok ? "badge-ok" : "badge-danger"}">${c.teacher_ok && c.student_ok ? "已达标" : "未达标"}</span>
-              </div>
-              <div style="font-weight:600;margin-bottom:8px;">${esc(c.name)}</div>
-              <div class="card-sub">任课教师：<strong>${c.teacher_count}</strong> 人 (≥3)</div>
-              <div class="card-sub">选课学生：<strong>${c.student_count}</strong> 人 (≥70)</div>
-              <div class="card-sub">课程均分：<strong>${c.avg_score}</strong> · 出勤率：<strong>${c.attendance_rate}%</strong></div>
-            </div>
-          `
-            )
-            .join("")}
+        <div class="course-check-grid">
+          ${data.course_compliance.map(courseScaleCard).join("")}
         </div>
       </div>
 
@@ -344,24 +349,28 @@
     Charts.drawBarChart(
       document.getElementById("chart-score-dist"),
       sd.map((x) => x.label),
-      [{ name: "选课人次", data: sd.map((x) => x.value), colors: ["#e03131", "#f59f00", "#0c8599", "#3b5bdb", "#0ca678"] }]
+      [{ name: "选课人次", data: sd.map((x) => x.value), colors: ["#b62930", "#bf7515", "#147889", "#254f88", "#087b58"] }]
     );
 
     const tc = data.charts.teacher_comparison;
     Charts.drawBarChart(
       document.getElementById("chart-teacher-eval"),
       tc.map((x) => x.name),
-      [{ name: "授课评分", data: tc.map((x) => x.evaluation_score), color: "#3b5bdb" }],
+      [{ name: "授课评分", data: tc.map((x) => x.evaluation_score), color: "#254f88" }],
       { maxY: 100 }
     );
 
-    const cs = data.charts.course_stats;
+    // 课程规模卡片保留空课，成绩和出勤图只画有选课样本的课程。
+    const enrolledCourses = new Set(
+      data.course_compliance.filter((course) => course.student_count > 0).map((course) => course.course_id)
+    );
+    const cs = data.charts.course_stats.filter((course) => enrolledCourses.has(course.label));
     Charts.drawBarChart(
       document.getElementById("chart-course-stats"),
       cs.map((x) => x.label),
       [
-        { name: "出勤率(%)", data: cs.map((x) => x.attendance_rate), color: "#0ca678" },
-        { name: "平均分", data: cs.map((x) => x.avg_score), color: "#3b5bdb" },
+        { name: "出勤率(%)", data: cs.map((x) => x.attendance_rate), color: "#087b58" },
+        { name: "平均分", data: cs.map((x) => x.avg_score), color: "#254f88" },
       ],
       { maxY: 100 }
     );
