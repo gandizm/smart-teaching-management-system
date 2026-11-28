@@ -118,16 +118,6 @@
     return `<span class="badge badge-danger">严重</span>`;
   }
 
-  function refreshSidebarStats(dsStats) {
-    if (!dsStats) return;
-    const h = dsStats.student_hash_table;
-    const t = dsStats.search_trie;
-    const g = dsStats.graph_index;
-    document.getElementById("side-hash-load").textContent = `${h.size}/${h.capacity} (${(h.load_factor * 100).toFixed(0)}%)`;
-    document.getElementById("side-trie-nodes").textContent = `${t.node_count} 节点`;
-    document.getElementById("side-graph-edges").textContent = `${g.total_directed_edges} 条`;
-  }
-
   async function refreshInboxBadge() {
     try {
       const actor = Api.getActor();
@@ -227,7 +217,7 @@
     state.currentView = view;
     document.getElementById("page-title").textContent = VIEW_TITLES[view] || view;
     document.querySelectorAll(".nav-item").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.view === view);
+      btn.setAttribute("aria-current", btn.dataset.view === view ? "page" : "false");
     });
     const content = document.getElementById("main-content");
     content.innerHTML = `<div class="loading-box">正在加载数据...</div>`;
@@ -272,7 +262,6 @@
 
   async function renderDashboard() {
     const data = await Api.getOverview();
-    refreshSidebarStats(data.ds_stats);
     const kpi = data.kpi;
     const main = document.getElementById("main-content");
 
@@ -1621,7 +1610,6 @@
   // =========================================================================
   async function renderIO() {
     const data = await Api.getLogs();
-    refreshSidebarStats(data.ds_stats);
     const ds = data.ds_stats;
     const main = document.getElementById("main-content");
 
