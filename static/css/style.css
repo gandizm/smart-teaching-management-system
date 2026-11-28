@@ -78,21 +78,64 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .brand-logo {
   width: 48px;
   height: 48px;
+  border: 1px solid #547ca5;
   border-radius: 10px;
   background: var(--primary);
-  color: #fff;
-  font-weight: 700;
-  font-size: 26px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   flex-shrink: 0;
+}
+
+.brand-book {
+  position: relative;
+  width: 30px;
+  height: 22px;
+}
+
+.brand-book::before,
+.brand-book::after {
+  content: "";
+  position: absolute;
+  inset-block: 1px 0;
+  width: 14px;
+  background:
+    linear-gradient(#8daecb, #8daecb) 4px 7px / 6px 2px no-repeat,
+    linear-gradient(#8daecb, #8daecb) 4px 12px / 6px 2px no-repeat,
+    #f5faff;
+}
+
+.brand-book::before {
+  left: 0;
+  border-radius: 3px 5px 2px 3px;
+  transform: skewY(9deg);
+}
+
+.brand-book::after {
+  right: 0;
+  border-radius: 5px 3px 3px 2px;
+  transform: skewY(-9deg);
+}
+
+.brand-bookmark {
+  position: absolute;
+  z-index: 1;
+  top: -1px;
+  right: 3px;
+  width: 5px;
+  height: 10px;
+  background: #087b58;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
 }
 
 .brand-title {
   font-weight: 700;
   font-size: var(--font-body);
+  line-height: 1.4;
   color: #fff;
+}
+
+.brand-title span {
+  display: inline-block;
 }
 
 .brand-sub {
@@ -142,6 +185,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 26px;
   line-height: 1.15;
   text-align: center;
+}
+
+.nav-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .nav-badge {
@@ -869,21 +917,30 @@ tr:hover td {
 
 @media (max-width: 900px) {
   .sidebar {
-    width: 72px;
+    width: 192px;
   }
-  .brand-title, .brand-sub, .nav-label, .sidebar-footer {
+  .brand {
+    gap: 10px;
+    padding: 14px 12px;
+  }
+  .brand-logo {
+    width: 44px;
+    height: 44px;
+  }
+  .brand-sub, .sidebar-footer {
     display: none;
   }
-  .nav-item {
-    position: relative;
-    justify-content: center;
-    padding-inline: 4px;
+  .nav-menu {
+    padding-inline: 8px;
   }
-  .nav-badge {
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    padding-inline: 5px;
+  .nav-item {
+    gap: 8px;
+    padding-inline: 8px;
+    font-size: var(--font-secondary);
+  }
+  .nav-icon {
+    flex-basis: 28px;
+    font-size: 24px;
   }
   .grid-2 {
     grid-template-columns: minmax(0, 1fr);
@@ -897,18 +954,6 @@ tr:hover td {
 }
 
 @media (max-width: 620px) {
-  .sidebar {
-    width: 58px;
-  }
-
-  .brand {
-    padding: 12px 5px;
-  }
-
-  .nav-menu {
-    padding-inline: 6px;
-  }
-
   .topbar, .content {
     padding-inline: 12px;
   }
@@ -937,5 +982,50 @@ tr:hover td {
 
   .grid-4 {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .app-shell {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    position: static;
+    width: 100%;
+    height: auto;
+  }
+
+  .brand-sub {
+    display: block;
+  }
+
+  .nav-menu {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    padding: 8px 10px 12px;
+    overflow: visible;
+  }
+
+  .nav-item {
+    position: relative;
+    flex-direction: column;
+    justify-content: center;
+    text-align: center;
+    min-height: 60px;
+    gap: 4px;
+    padding: 6px 4px;
+    line-height: 1.4;
+  }
+
+  .nav-icon {
+    flex-basis: auto;
+  }
+
+  .nav-badge {
+    position: absolute;
+    top: 3px;
+    right: 4px;
+    padding-inline: 5px;
   }
 }
