@@ -2,7 +2,7 @@
  * Canvas 图表。按容器的实际尺寸绘制，在投影或缩放窗口时重新取样。
  */
 window.SmartCharts = (function () {
-  const PALETTE = ["--chart-blue", "--chart-green", "--chart-amber", "--chart-red", "--chart-cyan", "--chart-violet"];
+  const PALETTE = ["--chart-blue", "--chart-sky", "--chart-indigo", "--chart-amber", "--chart-orange", "--chart-red"];
   const AXIS_FONT = 14;
   const VALUE_FONT = 15;
   const LEGEND_FONT = 16;
@@ -12,17 +12,26 @@ window.SmartCharts = (function () {
       if (!target.isConnected) {
         resize.unobserve(target);
         chartRenderers.delete(target);
-      } else if (target.clientWidth && target.clientHeight) {
-        chartRenderers.get(target)();
+      } else {
+        redraw(target);
       }
     }
+  });
+
+  function redraw(container) {
+    if (container.clientWidth && container.clientHeight) chartRenderers.get(container)?.();
+  }
+
+  // Canvas 像素不会随 CSS 自动变色。复用绘图时保存的数据，避免再次请求或重跑实验。
+  window.addEventListener("themechange", () => {
+    document.querySelectorAll(".chart-box").forEach(redraw);
   });
 
   function watchChart(container, paint) {
     if (!container) return;
     chartRenderers.set(container, paint);
     resize.observe(container);
-    if (container.clientWidth && container.clientHeight) paint();
+    redraw(container);
   }
 
   function setupCanvas(container) {
@@ -304,7 +313,7 @@ window.SmartCharts = (function () {
       ctx.stroke();
 
       pts.forEach((p) => {
-        ctx.fillStyle = "#fff";
+        ctx.fillStyle = paintColor("--surface");
         ctx.beginPath();
         ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
         ctx.fill();

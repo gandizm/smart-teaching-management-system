@@ -1,10 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="classic">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>智慧教学管理系统 · 数据结构与算法课程项目</title>
   <link rel="icon" type="image/png" href="/static/brand.png" />
+  <script src="/static/js/theme.js"></script>
+  <link rel="stylesheet" href="/static/css/themes.css" />
   <link rel="stylesheet" href="/static/css/style.css" />
   <link rel="stylesheet" href="/static/css/components.css" />
 </head>
@@ -78,6 +80,13 @@
             <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-notifications" /></svg>
             收件箱 <span class="inbox-count hidden" id="topbar-unread-badge">0</span>
           </button>
+        </div>
+        <div class="theme-switcher">
+          <label for="theme-select">配色</label>
+          <select id="theme-select">
+            <option value="classic">经典蓝</option>
+            <option value="night">夜间蓝</option>
+          </select>
         </div>
       </header>
 

@@ -125,7 +125,7 @@ export async function renderBenchmark() {
   Charts.drawBarChart(
     document.getElementById("bm-chart-cmp"),
     labels,
-    [{ name: res.benchmark_type === "exact_search" ? "平均比较次数" : "总比较次数", data: cmps, color: "--chart-green" }]
+    [{ name: res.benchmark_type === "exact_search" ? "平均比较次数" : "总比较次数", data: cmps, color: "--chart-sky" }]
   );
 
   document.getElementById("bm-type").onchange = (e) => {

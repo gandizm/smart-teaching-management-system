@@ -108,7 +108,7 @@ export async function renderDashboard() {
   Charts.drawBarChart(
     document.getElementById("chart-score-dist"),
     sd.map((x) => x.label),
-    [{ name: "选课人次", data: sd.map((x) => x.value), colors: ["--chart-red", "--chart-amber", "--chart-cyan", "--chart-blue", "--chart-green"] }]
+    [{ name: "选课人次", data: sd.map((x) => x.value), colors: ["--chart-red", "--chart-amber", "--chart-sky", "--chart-blue", "--chart-indigo"] }]
   );
 
   const tc = data.charts.teacher_comparison;
@@ -128,8 +128,8 @@ export async function renderDashboard() {
     document.getElementById("chart-course-stats"),
     cs.map((x) => x.label),
     [
-      { name: "出勤率(%)", data: cs.map((x) => x.attendance_rate), color: "--chart-green" },
-      { name: "平均分", data: cs.map((x) => x.avg_score), color: "--chart-blue" },
+      { name: "出勤率(%)", data: cs.map((x) => x.attendance_rate), color: "--chart-sky" },
+      { name: "平均分", data: cs.map((x) => x.avg_score), color: "--chart-indigo" },
     ],
     { maxY: 100 }
   );
@@ -138,12 +138,12 @@ export async function renderDashboard() {
     ...data.charts.achievement_breakdown.map((x, i) => ({
       label: x.label,
       value: x.value,
-      color: ["--chart-blue", "--chart-green", "--chart-cyan"][i % 3],
+      color: ["--chart-blue", "--chart-sky", "--chart-indigo"][i % 3],
     })),
     ...data.charts.misconduct_breakdown.map((x, i) => ({
       label: x.label,
       value: x.value,
-      color: ["--chart-amber", "--chart-violet", "--chart-red"][i % 3],
+      color: ["--chart-amber", "--chart-orange", "--chart-red"][i % 3],
     })),
   ].filter((x) => x.value > 0);
   Charts.drawDonutChart(document.getElementById("chart-ach-donut"), donutItems, { centerLabel: "记录总数" });

@@ -1,0 +1,83 @@
+/* 默认使用经典蓝。夜间蓝沿用同一组变量，页面和 Canvas 共用这张色表。 */
+:root {
+  color-scheme: light;
+  accent-color: var(--primary);
+  --bg: #f1f5fc;
+  --surface: #ffffff;
+  --surface-alt: #f5f8fe;
+  --surface-tint: #eaf0fa;
+  --text: #202f49;
+  --text-muted: #4e617e;
+  --border: #cfdbee;
+  --border-soft: #dfe7f3;
+  --control-border: #8293ad;
+
+  --sidebar-bg: #f7f9ff;
+  --sidebar-text: #354c70;
+  --sidebar-hover: #e8effb;
+  --sidebar-icon: #49678e;
+  --sidebar-divider: #bdcce2;
+  --brand-text: #203e6c;
+  --primary: #2458aa;
+  --primary-hover: #19468d;
+  --on-accent: #ffffff;
+  --primary-soft: #e2edff;
+  --highlight: #c6dcff;
+
+  --amber: #805118;
+  --amber-soft: #fff1d8;
+  --rose: #a23346;
+  --rose-soft: #fce8ed;
+  --inverse-bg: #243b60;
+  --inverse-text: #ffffff;
+  --backdrop: rgb(17 30 56 / 46%);
+  --shadow: rgb(17 30 56 / 18%);
+
+  --chart-blue: #3268bc;
+  --chart-sky: #5589be;
+  --chart-indigo: #384780;
+  --chart-amber: #a16e1f;
+  --chart-orange: #ae591f;
+  --chart-red: #ad4157;
+}
+
+:root[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #101a2c;
+  --surface: #19283f;
+  --surface-alt: #1d2f49;
+  --surface-tint: #243752;
+  --text: #e8effb;
+  --text-muted: #b6c6df;
+  --border: #394e6e;
+  --border-soft: #30435f;
+  --control-border: #6d85a6;
+
+  --sidebar-bg: #152239;
+  --sidebar-text: #d4e1f5;
+  --sidebar-hover: #243854;
+  --sidebar-icon: #a3bee5;
+  --sidebar-divider: #3c5171;
+  --brand-text: #edf3ff;
+  --primary: #94baff;
+  --primary-hover: #b1cdff;
+  --on-accent: #11213a;
+  --primary-soft: #263f68;
+  --highlight: #375789;
+
+  --amber: #f0c277;
+  --amber-soft: #423422;
+  --rose: #ffadbb;
+  --rose-soft: #492d3b;
+  --inverse-bg: #d8e6fc;
+  --inverse-text: #172740;
+  --backdrop: rgb(3 9 21 / 68%);
+  --shadow: rgb(3 9 21 / 42%);
+
+  --chart-blue: #79aaff;
+  --chart-sky: #b4d5ff;
+  --chart-indigo: #708cdb;
+  --chart-amber: #f0c277;
+  --chart-orange: #f49965;
+  --chart-red: #f38fa4;
+}

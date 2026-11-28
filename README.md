@@ -2,17 +2,26 @@
 
 基于 **Python + Flask + 零依赖 Canvas 可视化前端** 构建的《智慧教学管理系统》。所有核心数据结构与核心算法均采用纯手写实现，不依赖内置排序/堆/正则检索库。
 
-## 一键启动
+当前演示版本在 `main` 分支。组长的原始版本也可以单独查看。[打开组长原版](https://github.com/gandizm/smart-teaching-management-system/tree/leader-original)
 
-双击根目录下的 **`启动智慧教学管理系统.cmd`** 即可自动启动服务并在浏览器弹出系统界面。
+## 界面预览
 
-或使用命令行启动：
+| 经典蓝（默认） | 夜间蓝 |
+| --- | --- |
+| [![经典蓝下的数据总览](docs/preview/classic-blue.png)](docs/preview/classic-blue.png) | [![夜间蓝下的数据总览](docs/preview/night-blue.png)](docs/preview/night-blue.png) |
+
+顶栏「配色」可以随时切换，浏览器会记住选择。正在填写的表单和已经运行的算法实验结果都会保留。
+
+## 在本机运行
+
+已在 Python 3.11 上验证。下载并解压仓库，或使用 Git 克隆后，在包含 `app.py` 的目录打开终端。首次运行时安装 Flask，然后启动系统。
 
 ```powershell
-& "D:\anaconda\python.exe" app.py
+python -m pip install Flask
+python app.py
 ```
 
-- 默认管理员账号：`admin` / `admin123`（也可在系统顶栏一键切换「管理员 / 教师 / 学生」视角）
+启动后浏览器会自动打开本机的系统页面。Windows 也可以双击根目录的 `启动智慧教学管理系统.cmd`。默认管理员账号是 `admin`，密码是 `admin123`。顶栏可以切换演示身份。
 
 ## 核心手写数据结构与算法
 
@@ -34,10 +43,11 @@
 
 页面通过 API 客户端访问 Flask，共享弹窗、状态提示和指标展示。[API 客户端](static/js/api.js) · [界面函数](static/js/ui.js)
 
-字体、配色、侧栏和主区布局由全站样式定义。表格、筛选栏、数据卡、表单及通知预览使用组件样式。[全站样式](static/css/style.css) · [组件样式](static/css/components.css)
+两套配色集中在一份色表中。侧栏、表单、表格和 Canvas 图表共用这些颜色。[主题色表](static/css/themes.css) · [配色切换](static/js/theme.js) · [全站布局](static/css/style.css) · [组件样式](static/css/components.css)
 
 ## 运行自动化测试
 
 ```powershell
-& "D:\anaconda\python.exe" -m pytest -v
+python -m pip install pytest
+python -m pytest -v
 ```
