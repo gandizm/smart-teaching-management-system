@@ -14,37 +14,48 @@
         <span class="brand-logo" aria-hidden="true">
           <span class="brand-book"><span class="brand-bookmark"></span></span>
         </span>
-        <span class="brand-title">智慧教学<br />管理系统</span>
+        <span class="brand-title">智慧教学管理系统</span>
       </div>
 
       <nav class="nav-menu" id="nav-menu" aria-label="主要功能">
         <button class="nav-item" data-view="dashboard" aria-current="page" title="总览数据大屏">
-          <span class="nav-icon" aria-hidden="true">📊</span><span class="nav-label">数据总览</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-dashboard" /></svg></span>
+          <span class="nav-label">数据总览</span>
         </button>
         <button class="nav-item" data-view="courses" title="教务与课程管理">
-          <span class="nav-icon" aria-hidden="true">📚</span><span class="nav-label">课程管理</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-courses" /></svg></span>
+          <span class="nav-label">课程管理</span>
         </button>
         <button class="nav-item" data-view="teachers" title="教师与教学活动">
-          <span class="nav-icon" aria-hidden="true">👨‍🏫</span><span class="nav-label">教师管理</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-teachers" /></svg></span>
+          <span class="nav-label">教师管理</span>
         </button>
         <button class="nav-item" data-view="students" title="学生档案与成绩">
-          <span class="nav-icon" aria-hidden="true">🎓</span><span class="nav-label">学生成绩</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-students" /></svg></span>
+          <span class="nav-label">学生成绩</span>
         </button>
         <button class="nav-item" data-view="search" title="智能查找中心">
-          <span class="nav-icon" aria-hidden="true">🔍</span><span class="nav-label">信息查询</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-search" /></svg></span>
+          <span class="nav-label">信息查询</span>
         </button>
         <button class="nav-item" data-view="warnings" title="智慧学业预警">
-          <span class="nav-icon" aria-hidden="true">⚠️</span><span class="nav-label">学业预警</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-warnings" /></svg></span>
+          <span class="nav-label">学业预警</span>
         </button>
         <button class="nav-item" data-view="notifications" title="多通道通知中心">
-          <span class="nav-icon" aria-hidden="true">📨</span><span class="nav-label">消息通知</span>
-          <span class="nav-badge hidden" id="nav-unread-badge">0</span>
+          <span class="nav-icon">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-notifications" /></svg>
+            <span class="nav-badge hidden" id="nav-unread-badge">0</span>
+          </span>
+          <span class="nav-label">消息通知</span>
         </button>
         <button class="nav-item" data-view="benchmark" title="算法性能实验室">
-          <span class="nav-icon" aria-hidden="true">⚡</span><span class="nav-label">算法实验</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-benchmark" /></svg></span>
+          <span class="nav-label">算法实验</span>
         </button>
         <button class="nav-item" data-view="io" title="导入导出与操作日志">
-          <span class="nav-icon" aria-hidden="true">💾</span><span class="nav-label">数据日志</span>
+          <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-io" /></svg></span>
+          <span class="nav-label">数据日志</span>
         </button>
       </nav>
     </aside>
@@ -117,6 +128,40 @@
 
   <!-- Toast Container -->
   <div class="toast-container" id="toast-container"></div>
+
+  <!-- 导航图形统一在 24 × 24 的画布上绘制。 -->
+  <svg width="0" height="0" aria-hidden="true" class="nav-symbols">
+    <symbol id="nav-dashboard" viewBox="0 0 24 24">
+      <path d="M2 2v18a2 2 0 0 0 2 2h18M7 17v-5m5 5V9m5 8V5m4 12V3" />
+    </symbol>
+    <symbol id="nav-courses" viewBox="0 0 24 24">
+      <path d="M12 5c-3.2-2.7-6.4-3.4-10-2v17c3.6-1.4 6.8-.7 10 2 3.2-2.7 6.4-3.4 10-2V3c-3.6-1.4-6.8-.7-10 2Zm0 0v17M5 8l4 1m6 0 4-1M5 12l4 1m6 0 4-1" />
+    </symbol>
+    <symbol id="nav-teachers" viewBox="0 0 24 24">
+      <path d="M10 3h12v15h-9m0-8 3 3 3-4M2 22v-4a4 4 0 0 1 8 0v4" />
+      <circle cx="6" cy="7" r="3" />
+    </symbol>
+    <symbol id="nav-students" viewBox="0 0 24 24">
+      <path d="m2 8.5 10-6 10 6-10 6-10-6Zm4 2.4v6.4c2.8 4.3 9.2 4.3 12 0v-6.4M22 8.5V22" />
+    </symbol>
+    <symbol id="nav-search" viewBox="0 0 24 24">
+      <circle cx="10" cy="10" r="8" />
+      <path d="m16 16 6 6" />
+    </symbol>
+    <symbol id="nav-warnings" viewBox="0 0 24 24">
+      <path d="M10.7 3.2 2.2 19.7a1.5 1.5 0 0 0 1.3 2.2h17a1.5 1.5 0 0 0 1.3-2.2L13.3 3.2a1.5 1.5 0 0 0-2.6 0ZM12 8.5v6m0 3.5v.1" />
+    </symbol>
+    <symbol id="nav-notifications" viewBox="0 0 24 24">
+      <path d="M5 2h14a3 3 0 0 1 3 3v11a3 3 0 0 1-3 3h-7l-5.5 3v-3H5a3 3 0 0 1-3-3V5a3 3 0 0 1 3-3ZM6.5 8h11m-11 4.5h8" />
+    </symbol>
+    <symbol id="nav-benchmark" viewBox="0 0 24 24">
+      <path d="M9 2h6m-5 0v7l-7.5 9.7A2 2 0 0 0 4.1 22h15.8a2 2 0 0 0 1.6-3.3L14 9V2M6.5 14h11" />
+    </symbol>
+    <symbol id="nav-io" viewBox="0 0 24 24">
+      <ellipse cx="12" cy="5.5" rx="10" ry="3.5" />
+      <path d="M2 5.5v13C2 20.4 6.5 22 12 22s10-1.6 10-3.5v-13M2 12c0 2 4.5 3.5 10 3.5s10-1.5 10-3.5" />
+    </symbol>
+  </svg>
 
   <script src="/static/js/charts.js"></script>
   <script src="/static/js/api.js"></script>

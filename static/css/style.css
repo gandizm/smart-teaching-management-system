@@ -57,7 +57,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 /* Sidebar */
 .sidebar {
-  width: 264px;
+  width: clamp(13rem, 22vw, 16.5rem);
   background: var(--sidebar-bg);
   color: var(--sidebar-text);
   display: flex;
@@ -71,15 +71,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .brand {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 18px 16px;
+  gap: 8px;
+  padding: 12px 12px 14px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  container-type: inline-size;
 }
 
 .brand-logo {
-  width: 56px;
-  height: 56px;
+  width: 52px;
+  height: 52px;
   border: 1px solid #547ca5;
   border-radius: 12px;
   background: var(--primary);
@@ -131,9 +133,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .brand-title {
   font-weight: 700;
-  font-size: 22px;
-  line-height: 1.2;
-  letter-spacing: 0.03em;
+  font-size: 1.25rem;
+  font-size: clamp(1.125rem, 12cqw, 1.75rem);
+  line-height: 1.25;
+  letter-spacing: 0.02em;
   white-space: nowrap;
   color: #fff;
 }
@@ -141,7 +144,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .nav-menu {
   flex: 1;
   min-height: 0;
-  padding: 12px 10px;
+  padding: 12px 8px;
   overflow-y: auto;
   display: grid;
   grid-auto-rows: minmax(48px, 1fr);
@@ -155,13 +158,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border: none;
   background: transparent;
   color: inherit;
-  padding: 6px 12px;
+  padding: 4px 8px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
-  font-size: var(--font-body);
+  /* 同时按菜单的宽和高缩放，给单行的四字名称留足空间。 */
+  font-size: 1.25rem;
+  font-size: clamp(1.125rem, min(12cqw, 3.8cqh), 1.75rem);
+  font-weight: 600;
+  line-height: 1.25;
   text-align: left;
   transition: background 0.16s, color 0.16s;
 }
@@ -178,12 +185,33 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .nav-icon {
-  width: 1.2em;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  width: clamp(2rem, min(29cqw, 7.8cqh), 3.5rem);
+  aspect-ratio: 1;
   flex-shrink: 0;
-  font-size: 36px;
-  font-size: clamp(32px, 7cqh, 48px);
-  line-height: 1;
-  text-align: center;
+  border-radius: 10px;
+  background: #253951;
+}
+
+.nav-icon svg {
+  width: 88%;
+  height: 88%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nav-symbols {
+  position: absolute;
+}
+
+.nav-item[aria-current="page"] .nav-icon {
+  background: #c8d5e5;
 }
 
 .nav-label {
@@ -191,12 +219,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .nav-badge {
-  margin-left: auto;
+  position: absolute;
+  top: -3px;
+  right: -4px;
   background: var(--rose);
   color: #fff;
-  font-size: var(--font-badge);
+  font-size: 0.8125rem;
   font-weight: 700;
-  padding: 1px 7px;
+  line-height: 1.2;
+  padding: 1px 5px;
   border-radius: 999px;
 }
 
@@ -894,24 +925,6 @@ tr:hover td {
 }
 
 @media (max-width: 900px) {
-  .sidebar {
-    width: 192px;
-  }
-  .brand {
-    gap: 10px;
-    padding: 14px 12px;
-  }
-  .nav-menu {
-    padding-inline: 8px;
-  }
-  .nav-item {
-    gap: 8px;
-    padding-inline: 8px;
-    font-size: var(--font-secondary);
-  }
-  .nav-icon {
-    font-size: clamp(32px, 7cqh, 42px);
-  }
   .grid-2 {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -966,34 +979,36 @@ tr:hover td {
     height: auto;
   }
 
+  .brand {
+    flex-direction: row;
+    justify-content: center;
+    gap: 10px;
+  }
+
+  .brand-title {
+    font-size: clamp(1.125rem, calc((100cqw - 4rem) / 8.5), 1.5625rem);
+  }
+
   .nav-menu {
     flex: none;
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-rows: 1fr;
     padding: 8px 10px 12px;
     overflow: visible;
-    container-type: normal;
+    container-type: inline-size;
   }
 
   .nav-item {
-    position: relative;
     flex-direction: column;
     justify-content: center;
     text-align: center;
     min-height: 60px;
     gap: 4px;
     padding: 6px 4px;
-    line-height: 1.4;
+    font-size: clamp(1.125rem, 6cqw, 1.375rem);
   }
 
   .nav-icon {
-    font-size: clamp(32px, 9vw, 42px);
-  }
-
-  .nav-badge {
-    position: absolute;
-    top: 3px;
-    right: 4px;
-    padding-inline: 5px;
+    width: clamp(2.25rem, 11cqw, 3rem);
   }
 }
