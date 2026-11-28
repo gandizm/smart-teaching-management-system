@@ -2,7 +2,7 @@
  * Canvas 图表。按容器的实际尺寸绘制，在投影或缩放窗口时重新取样。
  */
 window.SmartCharts = (function () {
-  const PALETTE = ["#254f88", "#087b58", "#bf7515", "#b62930", "#147889", "#654bb0"];
+  const PALETTE = ["--chart-blue", "--chart-green", "--chart-amber", "--chart-red", "--chart-cyan", "--chart-violet"];
   const AXIS_FONT = 14;
   const VALUE_FONT = 15;
   const LEGEND_FONT = 16;
@@ -39,16 +39,24 @@ window.SmartCharts = (function () {
     // 绘图仍使用 CSS 像素。缩放按取整后的画布计算，以适应 125% 等非整数倍率。
     ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
     const style = getComputedStyle(container);
-    const font = (size, weight = 400) => `${weight} ${size}px ${style.fontFamily}`;
+    const unit = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
+    const font = (size, weight = 400) => `${weight} ${size * unit}px ${style.fontFamily}`;
+    // 同时支持页面主题中的 CSS 变量和调用方给出的普通色值。
+    const paintColor = (choice, index = 0) => {
+      const color = choice || PALETTE[index % PALETTE.length];
+      return color.startsWith("--") ? style.getPropertyValue(color).trim() : color;
+    };
+    canvas.setAttribute("role", "img");
+    canvas.setAttribute("aria-label", container.parentElement.querySelector("h2, h3, h4")?.textContent || "统计图");
     return {
-      canvas, ctx, tooltip, width, height, font,
+      canvas, ctx, tooltip, width, height, font, paintColor,
       ink: style.getPropertyValue("--text-muted").trim(),
       grid: style.getPropertyValue("--border").trim(),
     };
   }
 
   function attachTooltip(canvas, tooltip, hitAreas) {
-    canvas.onmousemove = function (e) {
+    function showTooltip(e) {
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
@@ -90,10 +98,22 @@ window.SmartCharts = (function () {
       } else {
         tooltip.classList.add("hidden");
       }
+    }
+    canvas.onpointermove = showTooltip;
+    canvas.onpointerdown = showTooltip;
+    canvas.onpointerleave = function (e) {
+      if (e.pointerType !== "touch") tooltip.classList.add("hidden");
     };
-    canvas.onmouseleave = function () {
-      tooltip.classList.add("hidden");
-    };
+    canvas.onpointercancel = () => tooltip.classList.add("hidden");
+  }
+
+  function describeSeries(canvas, labels, seriesList, unit) {
+    const title = canvas.getAttribute("aria-label");
+    const values = seriesList.map(series => {
+      const entries = labels.map((label, index) => `${label} ${formatNumber(series.data[index])}${unit}`);
+      return `${series.name || "数值"}，${entries.join("，")}`;
+    });
+    canvas.setAttribute("aria-label", [title, ...values].join("。"));
   }
 
   function formatNumber(val) {
@@ -125,7 +145,7 @@ window.SmartCharts = (function () {
   }
 
   function drawBarChart(container, labels, seriesList, options = {}) {
-    const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, paintColor, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) {
       ctx.fillStyle = ink;
       ctx.font = font(LEGEND_FONT);
@@ -133,6 +153,7 @@ window.SmartCharts = (function () {
       ctx.fillText("暂无图表数据", width / 2, height / 2);
       return;
     }
+    describeSeries(canvas, labels, seriesList, options.unit || "");
 
     const pad = { top: 44, right: 18, bottom: 48, left: 58 };
     const plotW = width - pad.left - pad.right;
@@ -144,7 +165,7 @@ window.SmartCharts = (function () {
     let lx = pad.left;
     ctx.font = font(LEGEND_FONT);
     seriesList.forEach((s, idx) => {
-      const color = s.color || PALETTE[idx % PALETTE.length];
+      const color = paintColor(s.color, idx);
       ctx.fillStyle = color;
       ctx.fillRect(lx, 10, 14, 14);
       ctx.fillStyle = ink;
@@ -180,7 +201,7 @@ window.SmartCharts = (function () {
       seriesList.forEach((s, sIdx) => {
         const val = s.data[i];
         if (val === null || val === undefined) return;
-        const color = (s.colors && s.colors[i]) || s.color || PALETTE[sIdx % PALETTE.length];
+        const color = paintColor(s.colors?.[i] || s.color, sIdx);
         const barH = Math.max(2, (val / yMax) * plotH);
         const x = groupStart + sIdx * (maxBarW + barGap);
         const y = pad.top + plotH - barH;
@@ -200,7 +221,11 @@ window.SmartCharts = (function () {
           ctx.fillStyle = ink;
           ctx.font = font(VALUE_FONT, 600);
           ctx.textAlign = "center";
-          ctx.fillText(formatNumber(val) + (options.unit || ""), x + maxBarW / 2, y - 5);
+          const valueText = formatNumber(val) + (options.unit || "");
+          // 空间不足时，完整数值仍可在指针提示中读取。
+          if (ctx.measureText(valueText).width + 4 <= groupW / seriesCount) {
+            ctx.fillText(valueText, x + maxBarW / 2, y - 5);
+          }
         }
 
         hitAreas.push({
@@ -225,8 +250,9 @@ window.SmartCharts = (function () {
   }
 
   function drawLineChart(container, labels, seriesList, options = {}) {
-    const { canvas, ctx, tooltip, width, height, font, ink, grid } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, paintColor, ink, grid } = setupCanvas(container);
     if (!labels || labels.length === 0) return;
+    describeSeries(canvas, labels, seriesList, options.unit || "");
 
     const pad = { top: 44, right: 20, bottom: 48, left: 58 };
     const plotW = width - pad.left - pad.right;
@@ -237,7 +263,7 @@ window.SmartCharts = (function () {
     let lx = pad.left;
     ctx.font = font(LEGEND_FONT);
     seriesList.forEach((s, idx) => {
-      const color = s.color || PALETTE[idx % PALETTE.length];
+      const color = paintColor(s.color, idx);
       ctx.fillStyle = color;
       ctx.fillRect(lx, 12, 14, 4);
       ctx.fillStyle = ink;
@@ -262,7 +288,7 @@ window.SmartCharts = (function () {
     const hitAreas = [];
 
     seriesList.forEach((s, sIdx) => {
-      const color = s.color || PALETTE[sIdx % PALETTE.length];
+      const color = paintColor(s.color, sIdx);
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.4;
       ctx.beginPath();
@@ -307,7 +333,7 @@ window.SmartCharts = (function () {
   }
 
   function drawDonutChart(container, items, options = {}) {
-    const { canvas, ctx, tooltip, width, height, font, ink } = setupCanvas(container);
+    const { canvas, ctx, tooltip, width, height, font, paintColor, ink } = setupCanvas(container);
     const total = items.reduce((acc, it) => acc + (it.value || 0), 0);
     if (total <= 0) {
       ctx.fillStyle = ink;
@@ -316,6 +342,8 @@ window.SmartCharts = (function () {
       ctx.fillText("暂无分布数据", width / 2, height / 2);
       return;
     }
+    const breakdown = items.map(item => `${item.label} ${item.value}`).join("，");
+    canvas.setAttribute("aria-label", `${canvas.getAttribute("aria-label")}。${breakdown}`);
 
     const narrow = width < 400;
     const legendRows = narrow ? Math.ceil(items.length / 2) : items.length;
@@ -333,7 +361,7 @@ window.SmartCharts = (function () {
       const ratio = it.value / total;
       const sweep = ratio * Math.PI * 2;
       const end = start + sweep;
-      const color = it.color || PALETTE[idx % PALETTE.length];
+      const color = paintColor(it.color, idx);
 
       ctx.beginPath();
       ctx.arc(cx, cy, rOut, start, end);
@@ -356,8 +384,8 @@ window.SmartCharts = (function () {
     });
 
     // Center label
-    ctx.fillStyle = "#1e293b";
-    ctx.font = font(26, 700);
+    ctx.fillStyle = ink;
+    ctx.font = font(26, 500);
     ctx.textAlign = "center";
     ctx.fillText(String(total), cx, cy + 4);
     ctx.fillStyle = ink;
@@ -373,7 +401,7 @@ window.SmartCharts = (function () {
       const legendRow = narrow ? Math.floor(idx / 2) : idx;
       const legY = legendTop + legendRow * legendLineHeight;
       const labelWidth = narrow ? width / 2 - 30 : width - legX - 22;
-      const color = it.color || PALETTE[idx % PALETTE.length];
+      const color = paintColor(it.color, idx);
       ctx.fillStyle = color;
       ctx.fillRect(legX, legY, 14, 14);
       ctx.fillStyle = ink;

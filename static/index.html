@@ -4,52 +4,52 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>智慧教学管理系统 · 数据结构与算法课程项目</title>
+  <link rel="icon" type="image/png" href="/static/brand.png" />
   <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/components.css" />
 </head>
 <body>
   <div class="app-shell">
-    <!-- Sidebar -->
+    <!-- 固定导航与功能模块共用 data-view 标识。 -->
     <aside class="sidebar">
       <div class="brand">
-        <span class="brand-logo" aria-hidden="true">
-          <span class="brand-book"><span class="brand-bookmark"></span></span>
-        </span>
+        <img class="brand-logo" src="/static/brand.png" width="48" height="48" alt="" />
         <span class="brand-title">智慧教学管理系统</span>
       </div>
 
       <nav class="nav-menu" id="nav-menu" aria-label="主要功能">
-        <button class="nav-item" data-view="dashboard" aria-current="page" title="总览数据大屏">
+        <button class="nav-item" data-view="dashboard" aria-current="page" title="课程规模与学业统计">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-dashboard" /></svg></span>
           <span class="nav-label">数据总览</span>
         </button>
-        <button class="nav-item" data-view="courses" title="教务与课程管理">
+        <button class="nav-item" data-view="courses" title="课程名单与成绩权重">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-courses" /></svg></span>
           <span class="nav-label">课程管理</span>
         </button>
-        <button class="nav-item" data-view="teachers" title="教师与教学活动">
+        <button class="nav-item" data-view="teachers" title="教师名册与教学记录">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-teachers" /></svg></span>
           <span class="nav-label">教师管理</span>
         </button>
-        <button class="nav-item" data-view="students" title="学生档案与成绩">
+        <button class="nav-item" data-view="students" title="学生成绩与考勤记录">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-students" /></svg></span>
           <span class="nav-label">学生成绩</span>
         </button>
-        <button class="nav-item" data-view="search" title="智能查找中心">
+        <button class="nav-item" data-view="search" title="检索学生、教师和课程">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-search" /></svg></span>
           <span class="nav-label">信息查询</span>
         </button>
-        <button class="nav-item" data-view="warnings" title="智慧学业预警">
+        <button class="nav-item" data-view="warnings" title="学业风险与预警通知">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-warnings" /></svg></span>
           <span class="nav-label">学业预警</span>
         </button>
-        <button class="nav-item" data-view="notifications" title="多通道通知中心">
+        <button class="nav-item" data-view="notifications" title="模拟通知与个人收件箱">
           <span class="nav-icon">
             <svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-notifications" /></svg>
             <span class="nav-badge hidden" id="nav-unread-badge">0</span>
           </span>
           <span class="nav-label">消息通知</span>
         </button>
-        <button class="nav-item" data-view="benchmark" title="算法性能实验室">
+        <button class="nav-item" data-view="benchmark" title="排序与查找性能实验">
           <span class="nav-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-benchmark" /></svg></span>
           <span class="nav-label">算法实验</span>
         </button>
@@ -60,77 +60,78 @@
       </nav>
     </aside>
 
-    <!-- Main Container -->
+    <!-- 顶栏处理身份和搜索，主区显示当前页面。 -->
     <div class="main-area">
-      <!-- Top Bar -->
       <header class="topbar">
-        <div class="topbar-left">
-          <h1 class="page-title" id="page-title">总览数据大屏</h1>
-          <span class="role-pill" id="current-role-pill">教务管理员 · admin</span>
-        </div>
-
+        <form class="quick-search-wrap" id="global-search" role="search">
+          <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-search" /></svg>
+          <input type="search" id="topbar-search-input" aria-label="搜索学号、姓名或关键词" placeholder="搜索学号、姓名或关键词" />
+          <button type="submit" class="search-submit" id="topbar-search-btn">搜索</button>
+        </form>
         <div class="topbar-actions">
-          <div class="quick-search-wrap">
-            <input
-              type="text"
-              id="topbar-search-input"
-              aria-label="搜索学号、姓名或关键词"
-              placeholder="搜索学号、姓名或关键词"
-            />
-            <button class="btn btn-sm btn-primary" id="topbar-search-btn">检索</button>
-          </div>
-
           <div class="role-switcher">
-            <label for="role-select">切换视角:</label>
+            <label for="role-select">当前身份</label>
             <select id="role-select" title="一键切换演示角色"></select>
           </div>
-
           <button class="btn btn-sm btn-outline" id="open-login-btn">密码登录</button>
-
           <button class="btn btn-sm btn-outline inbox-btn" id="open-inbox-btn" title="查看当前角色收件箱">
-            <span class="button-icon" aria-hidden="true">🔔</span>
+            <svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#nav-notifications" /></svg>
             收件箱 <span class="inbox-count hidden" id="topbar-unread-badge">0</span>
           </button>
         </div>
       </header>
 
-      <!-- Dynamic Role Banner -->
-      <div class="role-banner hidden" id="role-banner"></div>
-
-      <!-- Content Area -->
-      <main class="content" id="main-content">
-        <div class="loading-box">正在加载手写数据结构引擎与教学数据...</div>
+      <main class="workspace">
+        <div class="role-banner hidden" id="role-banner">
+          <span id="role-banner-name"></span>
+          <div class="toolbar hidden" id="teacher-shortcuts">
+            <button class="btn btn-sm btn-outline" id="banner-my-teacher-btn">我的教学档案</button>
+            <button class="btn btn-sm btn-outline" id="banner-my-students-btn">我带的学生</button>
+            <button class="btn btn-sm btn-outline" id="banner-my-inbox-btn">我的收件箱</button>
+          </div>
+          <div class="toolbar hidden" id="student-shortcuts">
+            <button class="btn btn-sm btn-outline" id="banner-my-student-btn">我的学生档案</button>
+            <button class="btn btn-sm btn-outline" id="banner-stu-inbox-btn">我的收件箱</button>
+          </div>
+        </div>
+        <h1 class="page-title" id="page-title">数据总览</h1>
+        <div class="content" id="main-content">
+          <div class="loading-box" role="status">正在加载…</div>
+        </div>
       </main>
     </div>
   </div>
 
-  <!-- Detail Drawer -->
-  <div class="drawer-overlay hidden" id="drawer-overlay">
+  <!-- 档案详情与编辑表单 -->
+  <dialog class="drawer-overlay" id="drawer-overlay" aria-labelledby="drawer-title">
     <div class="drawer-panel">
       <div class="drawer-header">
         <h2 id="drawer-title">详情</h2>
-        <button class="btn-icon" id="drawer-close-btn" aria-label="关闭详情">✕</button>
+        <button class="btn-icon" id="drawer-close-btn" aria-label="关闭详情"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#close-icon" /></svg></button>
       </div>
       <div class="drawer-body" id="drawer-body"></div>
     </div>
-  </div>
+    <div class="toast-container" role="status" aria-live="polite"></div>
+  </dialog>
 
-  <!-- Modal -->
-  <div class="modal-overlay hidden" id="modal-overlay">
+  <!-- 新增与登录弹窗 -->
+  <dialog class="modal-overlay" id="modal-overlay" aria-labelledby="modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="modal-title">操作</h3>
-        <button class="btn-icon" id="modal-close-btn" aria-label="关闭弹窗">✕</button>
+        <h2 id="modal-title">操作</h2>
+        <button class="btn-icon" id="modal-close-btn" aria-label="关闭弹窗"><svg class="ui-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#close-icon" /></svg></button>
       </div>
       <div class="modal-body" id="modal-body"></div>
     </div>
-  </div>
+    <div class="toast-container" role="status" aria-live="polite"></div>
+  </dialog>
 
-  <!-- Toast Container -->
-  <div class="toast-container" id="toast-container"></div>
+  <!-- 操作结果 -->
+  <div class="toast-container" id="toast-container" role="status" aria-live="polite"></div>
 
   <!-- 导航图形统一在 24 × 24 的画布上绘制。 -->
   <svg width="0" height="0" aria-hidden="true" class="nav-symbols">
+    <symbol id="close-icon" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19" /></symbol>
     <symbol id="nav-dashboard" viewBox="0 0 24 24">
       <path d="M2 2v18a2 2 0 0 0 2 2h18M7 17v-5m5 5V9m5 8V5m4 12V3" />
     </symbol>
@@ -165,6 +166,6 @@
 
   <script src="/static/js/charts.js"></script>
   <script src="/static/js/api.js"></script>
-  <script src="/static/js/app.js"></script>
+  <script type="module" src="/static/js/app.js"></script>
 </body>
 </html>

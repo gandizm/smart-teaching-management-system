@@ -28,6 +28,14 @@
   - `string_matching.py`: 朴素暴力匹配与手写 KMP (`next`/LPS 数组 + 命中下标高亮)
   - `benchmark.py`: 排序、精确查找、模糊匹配三大算法性能基准实验室
 
+## 前端源码阅读顺序
+
+从导航入口选择功能模块，再顺着该模块的读取、显示和提交函数阅读。学生名册、成绩录入和考勤登记集中在学生模块。[导航入口](static/js/app.js) · [九个页面模块](static/js/views) · [学生模块](static/js/views/students.js)
+
+页面通过 API 客户端访问 Flask，共享弹窗、状态提示和指标展示。[API 客户端](static/js/api.js) · [界面函数](static/js/ui.js)
+
+字体、配色、侧栏和主区布局由全站样式定义。表格、筛选栏、数据卡、表单及通知预览使用组件样式。[全站样式](static/css/style.css) · [组件样式](static/css/components.css)
+
 ## 运行自动化测试
 
 ```powershell
