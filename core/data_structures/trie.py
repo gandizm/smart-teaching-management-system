@@ -67,10 +67,24 @@ class Trie:
 
     @staticmethod
     def _append_unique(target: list[str], value: str) -> None:
-        for existing in target:
-            if existing == value:
+        """Keep record_ids sorted and unique in O(log k) (O(1) fast path for ascending IDs)."""
+        if not target or value > target[-1]:
+            target.append(value)
+            return
+        if value == target[-1]:
+            return
+        lo = 0
+        hi = len(target) - 1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            mid_val = target[mid]
+            if mid_val == value:
                 return
-        target.append(value)
+            if mid_val < value:
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        target.insert(lo, value)
 
     def insert(self, text: str, record_id: str) -> None:
         """Insert normalized text associated with record_id."""
@@ -91,12 +105,12 @@ class Trie:
             self._max_depth = depth
         self._append_unique(node.record_ids, record_id)
 
-    def insert_with_suffixes(self, text: str, record_id: str, max_suffixes: int = 12) -> None:
+    def insert_with_suffixes(self, text: str, record_id: str, max_suffixes: int | None = None) -> None:
         """Insert text and its trailing substrings so Chinese/multi-word partial queries hit fast."""
         cleaned = text.strip().lower()
         if not cleaned:
             return
-        limit = min(len(cleaned), max_suffixes)
+        limit = len(cleaned) if max_suffixes is None else min(len(cleaned), max_suffixes)
         for i in range(limit):
             self.insert(cleaned[i:], record_id)
 
@@ -124,6 +138,7 @@ class Trie:
             steps += 1
             if curr.is_end:
                 for rid in curr.record_ids:
+                    steps += 1
                     if rid not in seen:
                         seen[rid] = True
                         results.append(rid)

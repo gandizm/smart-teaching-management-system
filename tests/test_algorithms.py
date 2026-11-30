@@ -7,7 +7,12 @@ from core.algorithms.benchmark import (
     run_fuzzy_search_benchmark,
     run_sort_benchmark,
 )
-from core.algorithms.searching import binary_search_exact, binary_search_range, linear_search
+from core.algorithms.searching import (
+    binary_search_exact,
+    binary_search_range,
+    linear_search,
+    linear_search_exact,
+)
 from core.algorithms.sorting import (
     bubble_sort,
     heap_sort,
@@ -81,3 +86,35 @@ def test_benchmark_runners():
     f_res = run_fuzzy_search_benchmark(200, keyword="算法")
     assert len(f_res["results"]) == 3
     assert all(r["hits"] > 0 for r in f_res["results"])
+
+    # Exact linear search early-exit verification: 90% hits should average well under 0.75 * N
+    e_1000 = run_exact_search_benchmark(1000, queries=250)
+    lin_entry = next(r for r in e_1000["results"] if r["algorithm"] == "linear")
+    assert 350 < lin_entry["avg_comparisons"] < 750
+
+    # KMP reused LPS beats naive on repetitive prefix pattern
+    lps, _ = kmp_build_lps("aaaaab")
+    rep_text = "aaaaaaaaaac " * 20 + "aaaaab"
+    pos_n, cmp_n = naive_search(rep_text, "aaaaab")
+    pos_k, cmp_k = kmp_search(rep_text, "aaaaab", lps=lps)
+    assert pos_n == pos_k
+    assert cmp_k < cmp_n
+
+    # Fuzzy search full suffix match + honest Trie step count
+    f_ac = run_fuzzy_search_benchmark(120, keyword="ac")
+    hits_set = {r["hits"] for r in f_ac["results"]}
+    assert hits_set == {120}
+    trie_entry = next(r for r in f_ac["results"] if r["algorithm"] == "trie")
+    assert trie_entry["comparisons"] >= 120
+
+
+def test_fuzzy_benchmark_matches_substrings_in_a_fixed_corpus():
+    cases = [
+        ("数据结构与算法基础 国家奖学金", 17),
+        ("cs101 aaaaab", 25),
+        ("数据结构与算法基础 校级三好学生", 0),
+        ("不存在", 0),
+    ]
+    for keyword, hits in cases:
+        report = run_fuzzy_search_benchmark(100, keyword=keyword)
+        assert [row["hits"] for row in report["results"]] == [hits] * 3, keyword

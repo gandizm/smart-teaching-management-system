@@ -210,3 +210,37 @@ def test_auth_io_export_import_and_benchmark_api(tmp_path):
     bm = client.post("/api/benchmark/run", json={"type": "sort", "scale": 300})
     assert bm.status_code == 200
     assert bm.get_json()["data"]["scale"] == 300
+
+
+def test_deleted_records_removed_from_trie_and_gpa_cache_invalidates(tmp_path):
+    client, service = _make_client(tmp_path)
+
+    # Add unique achievement & verify fuzzy search hits, then delete and verify no stale hit
+    ach_res = client.post(
+        "/api/students/S2024002/achievements",
+        json={"category": "竞赛", "level": "国家级", "title": "独一无二量子优化特等奖"},
+    )
+    assert ach_res.status_code == 201
+    rid = ach_res.get_json()["data"]["achievements"][0]["record_id"]
+    hit_before = client.get("/api/search?mode=fuzzy&query=独一无二量子").get_json()["data"]
+    assert hit_before["metrics"]["hit_count"] == 1
+
+    del_res = client.delete(f"/api/students/S2024002/achievements/{rid}")
+    assert del_res.status_code == 200
+    assert service.search_trie.search_prefix("独一无二量子")[0] == []
+    hit_after = client.get("/api/search?mode=fuzzy&query=独一无二量子").get_json()["data"]
+    assert hit_after["metrics"]["hit_count"] == 0
+
+    # Prime GPA cache, then update grade to 0 and verify range query reflects new GPA
+    range_before = client.get("/api/search?mode=range&min_gpa=3.9&max_gpa=4.0").get_json()["data"]
+    assert service._gpa_cache_dirty is False
+    stu = service.get_student("S2024003")
+    for enr in stu["enrollments"]:
+        client.put(
+            f"/api/students/S2024003/grades/{enr['course_id']}",
+            json={"attendance_score": 0, "homework_score": 0, "exam_score": 0},
+        )
+    assert service._gpa_cache_dirty is True
+    range_low = client.get("/api/search?mode=range&min_gpa=0.0&max_gpa=0.1").get_json()["data"]
+    assert any(r["record"]["student_id"] == "S2024003" for r in range_low["results"])
+    assert len(range_before["results"]) >= 0

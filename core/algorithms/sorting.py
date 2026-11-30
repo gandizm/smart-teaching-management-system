@@ -80,7 +80,24 @@ def quick_sort(records: list[Any], key_specs: list[KeySpec] | None = None) -> So
             lo, hi = stack.pop()
             if lo >= hi:
                 continue
-            # Small subarray optimization with median-of-three pivot
+            # Small subarray optimization: insertion sort avoids 3-way overhead on tiny partitions
+            if hi - lo <= 12:
+                for p in range(lo + 1, hi + 1):
+                    curr = entries[p]
+                    curr_k = curr[0]
+                    q = p - 1
+                    while q >= lo:
+                        comparisons += 1
+                        if _compare_keys(entries[q][0], curr_k, reverses) > 0:
+                            entries[q + 1] = entries[q]
+                            swaps += 1
+                            q -= 1
+                        else:
+                            break
+                    entries[q + 1] = curr
+                continue
+
+            # Median-of-three pivot selection
             mid = (lo + hi) // 2
             comparisons += 1
             if _compare_keys(entries[mid][0], entries[lo][0], reverses) < 0:
@@ -146,7 +163,7 @@ def quick_sort(records: list[Any], key_specs: list[KeySpec] | None = None) -> So
 
 
 def merge_sort(records: list[Any], key_specs: list[KeySpec] | None = None) -> SortResult:
-    """Stable bottom-up MergeSort avoiding recursion overhead."""
+    """Stable bottom-up ping-pong MergeSort avoiding per-pass copy-back overhead."""
     specs = _normalize_specs(key_specs)
     entries, reverses = _prepare_entries(records, specs)
     n = len(entries)
@@ -154,48 +171,51 @@ def merge_sort(records: list[Any], key_specs: list[KeySpec] | None = None) -> So
     moves = 0
     t0 = time.perf_counter()
 
+    src: list[Any] = entries
     if n > 1:
-        aux: list[tuple[list[Any], Any] | None] = [None] * n
+        dst: list[Any] = [None] * n
         width = 1
         while width < n:
             lo = 0
+            step = 2 * width
             while lo < n:
                 mid = min(lo + width, n)
-                hi = min(lo + 2 * width, n)
-                if mid < hi:
+                hi = min(lo + step, n)
+                if mid >= hi:
+                    for idx in range(lo, hi):
+                        dst[idx] = src[idx]
+                        moves += 1
+                else:
                     i = lo
                     j = mid
                     k = lo
                     while i < mid and j < hi:
                         comparisons += 1
-                        if _compare_keys(entries[i][0], entries[j][0], reverses) <= 0:
-                            aux[k] = entries[i]
+                        if _compare_keys(src[i][0], src[j][0], reverses) <= 0:
+                            dst[k] = src[i]
                             i += 1
                         else:
-                            aux[k] = entries[j]
+                            dst[k] = src[j]
                             j += 1
                         moves += 1
                         k += 1
                     while i < mid:
-                        aux[k] = entries[i]
+                        dst[k] = src[i]
                         i += 1
                         k += 1
                         moves += 1
                     while j < hi:
-                        aux[k] = entries[j]
+                        dst[k] = src[j]
                         j += 1
                         k += 1
                         moves += 1
-                    for idx in range(lo, hi):
-                        item = aux[idx]
-                        assert item is not None
-                        entries[idx] = item
-                lo += 2 * width
-            width *= 2
+                lo += step
+            src, dst = dst, src
+            width = step
 
     elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
     return SortResult(
-        items=[item for _, item in entries],
+        items=[item for _, item in src],
         algorithm="merge",
         algorithm_label="归并排序 (Stable MergeSort)",
         comparisons=comparisons,

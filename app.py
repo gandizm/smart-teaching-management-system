@@ -72,8 +72,12 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
 
     @app.before_request
     def lock_writes() -> None:
-        # 成绩、考勤和备份恢复写同一份数据，排队处理可避免两个快照相互覆盖。
-        if request.method in ("POST", "PUT", "DELETE") and request.path.startswith("/api/"):
+        # 成绩、考勤和备份恢复写同一份数据，排队处理可避免两个快照相互覆盖；只读基准实验不加写锁。
+        if (
+            request.method in ("POST", "PUT", "DELETE")
+            and request.path.startswith("/api/")
+            and request.path != "/api/benchmark/run"
+        ):
             service.write_lock.acquire()
             g.write_locked = True
 

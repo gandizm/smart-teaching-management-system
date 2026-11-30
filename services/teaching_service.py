@@ -59,6 +59,8 @@ class TeachingService:
         self.audit_logs = DoublyLinkedList(max_size=AUDIT_LOG_LIMIT)
         self.notifications: list[dict[str, Any]] = []
         self.meta: dict[str, Any] = {}
+        self._gpa_sorted_cache: list[dict[str, Any]] = []
+        self._gpa_cache_dirty = True
 
         if self.data_path.exists():
             payload = load_json_file(self.data_path)
@@ -113,6 +115,18 @@ class TeachingService:
         self.search_trie.insert_with_suffixes(cid, cid, max_suffixes=6)
         self.search_trie.insert_with_suffixes(course["name"], cid, max_suffixes=10)
 
+    def _rebuild_search_trie(self, courses_by_id: dict[str, dict[str, Any]] | None = None) -> None:
+        """Rebuild Trie index cleanly from current HashTable entities."""
+        if courses_by_id is None:
+            courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
+        self.search_trie.clear()
+        for course in courses_by_id.values():
+            self._index_course_trie(course)
+        for teacher in self.teacher_table.values():
+            self._index_teacher_trie(teacher, courses_by_id)
+        for student in self.student_table.values():
+            self._index_student_trie(student, courses_by_id)
+
     def rebuild_indexes(self) -> None:
         """Rebuild Trie and AdjacencyGraphIndex from current HashTable entities."""
         self.search_trie.clear()
@@ -137,6 +151,19 @@ class TeachingService:
                     enr.get("teacher_id"),
                 )
             self._index_student_trie(student, courses_by_id)
+
+        self._gpa_cache_dirty = True
+
+    def get_students_sorted_by_gpa(self) -> list[dict[str, Any]]:
+        """Return students sorted ascending by GPA using a lazy MergeSort cache."""
+        if self._gpa_cache_dirty:
+            self._gpa_sorted_cache = sort_records(
+                self.student_table.values(),
+                [(lambda s: s.get("gpa", 0.0), False)],
+                "merge",
+            ).items
+            self._gpa_cache_dirty = False
+        return self._gpa_sorted_cache
 
     def _load_payload(self, payload: dict[str, Any], persist: bool = True) -> None:
         self.course_table.clear()
@@ -277,29 +304,62 @@ class TeachingService:
         teachers = self.teacher_table.values()
         students = self.student_table.values()
 
+        # Single pass over all students for score histogram, course metrics, GPA, warnings, achievements, misconduct
+        buckets = {"<60 (不及格)": 0, "60-69": 0, "70-79": 0, "80-89": 0, "90-100": 0}
+        course_score_sum: dict[str, float] = {}
+        course_score_cnt: dict[str, int] = {}
+        course_att_present: dict[str, int] = {}
+        course_att_total: dict[str, int] = {}
+        ach_counts = {"竞赛": 0, "获奖": 0, "学术交流": 0}
+        misconduct_counts = {1: 0, 2: 0, 3: 0}
+        warning_count = 0
+        high_warning_count = 0
+        gpa_sum = 0.0
+
+        for s in students:
+            gpa_sum += s.get("gpa", 0.0)
+            if s.get("warning_score", 0.0) >= 15:
+                warning_count += 1
+            if s.get("warning_score", 0.0) >= 60:
+                high_warning_count += 1
+            for enr in s.get("enrollments", []):
+                cid = enr["course_id"]
+                sc = enr["final_score"]
+                course_score_sum[cid] = course_score_sum.get(cid, 0.0) + sc
+                course_score_cnt[cid] = course_score_cnt.get(cid, 0) + 1
+                if sc < 60:
+                    buckets["<60 (不及格)"] += 1
+                elif sc < 70:
+                    buckets["60-69"] += 1
+                elif sc < 80:
+                    buckets["70-79"] += 1
+                elif sc < 90:
+                    buckets["80-89"] += 1
+                else:
+                    buckets["90-100"] += 1
+            for att in s.get("attendance_records", []):
+                cid = att.get("course_id", "")
+                if cid:
+                    course_att_total[cid] = course_att_total.get(cid, 0) + 1
+                    if att.get("status") != "缺勤":
+                        course_att_present[cid] = course_att_present.get(cid, 0) + 1
+            for a in s.get("achievements", []):
+                cat = a.get("category", "获奖")
+                ach_counts[cat] = ach_counts.get(cat, 0) + 1
+            for m in s.get("misconduct_records", []):
+                sev = int(m.get("severity", 1))
+                misconduct_counts[sev] = misconduct_counts.get(sev, 0) + 1
+
         course_compliance: list[dict[str, Any]] = []
         course_attendance_chart: list[dict[str, Any]] = []
         for c in courses:
             cid = c["course_id"]
             t_ids = self.graph_index.get_course_teachers(cid)
             s_ids = self.graph_index.get_course_students(cid)
-            scores: list[float] = []
-            present_cnt = 0
-            total_att_cnt = 0
-            for sid in s_ids:
-                stu = self.student_table.get(sid)
-                if not stu:
-                    continue
-                for enr in stu.get("enrollments", []):
-                    if enr["course_id"] == cid:
-                        scores.append(enr["final_score"])
-                for att in stu.get("attendance_records", []):
-                    if att.get("course_id") == cid:
-                        total_att_cnt += 1
-                        if att.get("status") != "缺勤":
-                            present_cnt += 1
-            avg_c_score = round(sum(scores) / len(scores), 1) if scores else 0.0
-            att_rate = round(present_cnt / total_att_cnt * 100, 1) if total_att_cnt else 100.0
+            cnt = course_score_cnt.get(cid, 0)
+            avg_c_score = round(course_score_sum.get(cid, 0.0) / cnt, 1) if cnt else 0.0
+            total_att_cnt = course_att_total.get(cid, 0)
+            att_rate = round(course_att_present.get(cid, 0) / total_att_cnt * 100, 1) if total_att_cnt else 100.0
             course_compliance.append(
                 {
                     "course_id": cid,
@@ -321,22 +381,6 @@ class TeachingService:
                 }
             )
 
-        # Score distribution histogram across all enrollments
-        buckets = {"<60 (不及格)": 0, "60-69": 0, "70-79": 0, "80-89": 0, "90-100": 0}
-        for s in students:
-            for enr in s.get("enrollments", []):
-                sc = enr["final_score"]
-                if sc < 60:
-                    buckets["<60 (不及格)"] += 1
-                elif sc < 70:
-                    buckets["60-69"] += 1
-                elif sc < 80:
-                    buckets["70-79"] += 1
-                elif sc < 90:
-                    buckets["80-89"] += 1
-                else:
-                    buckets["90-100"] += 1
-
         # Top teachers by evaluation for chart
         sorted_teachers = sort_records(
             teachers,
@@ -353,25 +397,6 @@ class TeachingService:
             }
             for t in sorted_teachers[:8]
         ]
-
-        # Achievements & misconduct breakdown
-        ach_counts = {"竞赛": 0, "获奖": 0, "学术交流": 0}
-        misconduct_counts = {1: 0, 2: 0, 3: 0}
-        warning_count = 0
-        high_warning_count = 0
-        gpa_sum = 0.0
-        for s in students:
-            gpa_sum += s.get("gpa", 0.0)
-            if s.get("warning_score", 0.0) >= 15:
-                warning_count += 1
-            if s.get("warning_score", 0.0) >= 60:
-                high_warning_count += 1
-            for a in s.get("achievements", []):
-                cat = a.get("category", "获奖")
-                ach_counts[cat] = ach_counts.get(cat, 0) + 1
-            for m in s.get("misconduct_records", []):
-                sev = int(m.get("severity", 1))
-                misconduct_counts[sev] = misconduct_counts.get(sev, 0) + 1
 
         avg_gpa = round(gpa_sum / len(students), 2) if students else 0.0
 
@@ -476,6 +501,7 @@ class TeachingService:
             "UPDATE_WEIGHTS",
             f"调整课程 {course_id} 权重为 平时 {course['regular_weight']} / 期末 {course['exam_weight']}，重算 {len(affected_sids)} 名学生成绩",
         )
+        self._gpa_cache_dirty = True
         self._persist()
         return course
 
@@ -676,9 +702,14 @@ class TeachingService:
                     return float(enr.get("final_score", 0.0))
         return float(student.get("avg_score", 0.0))
 
-    def _enrich_student(self, student: dict[str, Any]) -> dict[str, Any]:
+    def _enrich_student(
+        self,
+        student: dict[str, Any],
+        courses_by_id: dict[str, dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         item = dict(student)
-        courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
+        if courses_by_id is None:
+            courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         enriched_enr = []
         for enr in student.get("enrollments", []):
             cid = enr["course_id"]
@@ -739,7 +770,8 @@ class TeachingService:
                     continue
             filtered.append(s)
 
-        enriched = [self._enrich_student(s) for s in filtered]
+        courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
+        enriched = [self._enrich_student(s, courses_by_id) for s in filtered]
         reverse = order.lower() != "asc"
 
         def build_key(field: str, rev: bool):
@@ -838,9 +870,10 @@ class TeachingService:
         for enr in enrollments:
             self.graph_index.link_student_course(sid, enr["course_id"], enr.get("teacher_id"))
         self._index_student_trie(student, courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "ADD_STUDENT", f"新增学生 {sid} {name}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def add_attendance(self, student_id: str, payload: dict[str, Any], actor: str = "teacher") -> dict[str, Any]:
         student = self.student_table.get(student_id)
@@ -863,9 +896,10 @@ class TeachingService:
         student["attendance_records"].insert(0, entry)
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         recompute_student_metrics(student, courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "ADD_ATTENDANCE", f"登记 {student_id} ({student['name']}) {cid} 考勤：{status}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def update_grade(
         self,
@@ -911,6 +945,7 @@ class TeachingService:
             self._persist(snapshot)
         student.update(draft)
         self.audit_logs.append(log)
+        self._gpa_cache_dirty = True
 
     def add_misconduct(self, student_id: str, payload: dict[str, Any], actor: str = "admin") -> dict[str, Any]:
         student = self.student_table.get(student_id)
@@ -935,9 +970,10 @@ class TeachingService:
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         recompute_student_metrics(student, courses_by_id)
         self._index_student_trie(student, courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "ADD_MISCONDUCT", f"登记 {student_id} {MISCONDUCT_LABELS[severity]}不良记录：{desc}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def delete_misconduct(self, student_id: str, record_id: str, actor: str = "admin") -> dict[str, Any]:
         student = self.student_table.get(student_id)
@@ -949,9 +985,11 @@ class TeachingService:
             raise KeyError(f"不良记录 {record_id} 不存在")
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         recompute_student_metrics(student, courses_by_id)
+        self._rebuild_search_trie(courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "DELETE_MISCONDUCT", f"撤销 {student_id} 不良记录 {record_id}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def add_achievement(self, student_id: str, payload: dict[str, Any], actor: str = "admin") -> dict[str, Any]:
         student = self.student_table.get(student_id)
@@ -979,9 +1017,10 @@ class TeachingService:
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         recompute_student_metrics(student, courses_by_id)
         self._index_student_trie(student, courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "ADD_ACHIEVEMENT", f"登记 {student_id} {level}{category}：{title}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def delete_achievement(self, student_id: str, record_id: str, actor: str = "admin") -> dict[str, Any]:
         student = self.student_table.get(student_id)
@@ -993,9 +1032,11 @@ class TeachingService:
             raise KeyError(f"成果记录 {record_id} 不存在")
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         recompute_student_metrics(student, courses_by_id)
+        self._rebuild_search_trie(courses_by_id)
+        self._gpa_cache_dirty = True
         self._log_action(actor, "DELETE_ACHIEVEMENT", f"删除 {student_id} 成果记录 {record_id}")
         self._persist()
-        return self._enrich_student(student)
+        return self._enrich_student(student, courses_by_id)
 
     def search(
         self,
@@ -1031,9 +1072,10 @@ class TeachingService:
                 heap.push(score, stu)
 
         ranked = heap.top_k(top_k)
+        courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         items: list[dict[str, Any]] = []
         for _, stu in ranked:
-            enriched = self._enrich_student(stu)
+            enriched = self._enrich_student(stu, courses_by_id)
             items.append(enriched)
         elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
         return {

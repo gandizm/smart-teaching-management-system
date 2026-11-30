@@ -59,6 +59,7 @@ def kmp_search(
     text: str,
     pattern: str,
     case_sensitive: bool = False,
+    lps: list[int] | None = None,
 ) -> tuple[list[int], int]:
     """Knuth-Morris-Pratt linear-time substring matching returning (start_indices, char_comparisons)."""
     if not pattern or not text:
@@ -70,12 +71,16 @@ def kmp_search(
     if m > n:
         return [], 0
 
-    lps, prep_cmp = kmp_build_lps(pat)
+    if lps is None:
+        lps, prep_cmp = kmp_build_lps(pat)
+    else:
+        prep_cmp = 0
+
     positions: list[int] = []
     comparisons = prep_cmp
     i = 0
     j = 0
-    while i < n:
+    while n - i >= m - j:
         comparisons += 1
         if src[i] == pat[j]:
             i += 1

@@ -39,6 +39,12 @@ def test_trie_unicode_prefix_and_suffix():
     ids_exact, _ = trie.search_exact("蓝桥杯省一等奖")
     assert ids_exact == ["S2024001"]
 
+    # Full suffix indexing + accurate step counting (O(m + k))
+    trie.insert_with_suffixes("aaaaabaaaaac", "S9001")
+    ac_ids, ac_steps = trie.search_prefix("ac")
+    assert ac_ids == ["S9001"]
+    assert ac_steps >= 2
+
 
 def test_binary_heap_max_and_min_with_fifo_ties():
     max_heap = BinaryHeap(is_max=True)

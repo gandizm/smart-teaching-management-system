@@ -25,6 +25,23 @@ def linear_search(
     return matched, comparisons, elapsed_ms
 
 
+def linear_search_exact(
+    items: list[Any],
+    key_fn: Callable[[Any], Any],
+    target: Any,
+) -> tuple[Any | None, int, float]:
+    """Sequential scan for unique keys that stops immediately upon match."""
+    t0 = time.perf_counter()
+    comparisons = 0
+    for item in items:
+        comparisons += 1
+        if key_fn(item) == target:
+            elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
+            return item, comparisons, elapsed_ms
+    elapsed_ms = round((time.perf_counter() - t0) * 1000, 4)
+    return None, comparisons, elapsed_ms
+
+
 def binary_search_exact(
     sorted_items: list[Any],
     key_fn: Callable[[Any], Any],

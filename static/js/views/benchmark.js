@@ -15,12 +15,14 @@ function resultRow(result, report) {
   } else if (report.benchmark_type === "exact_search") {
     elapsed = `${result.total_ms} ms（均 ${result.avg_us} μs）`;
     comparisons = `${result.avg_comparisons} 次/查`;
-    detail = `样本查询 ${report.queries} 次`;
+    const prep = result.build_ms > 0 ? ` · 预处理 ${result.build_ms} ms` : "";
+    detail = `样本查询 ${report.queries} 次${prep}`;
   } else if (report.benchmark_type === "sort") {
     const stability = result.stable ? "稳定" : "不稳定";
     detail = `交换或移动 ${result.swaps.toLocaleString()} 次 · ${stability} · 空间 ${esc(result.space_complexity)}`;
   } else {
-    detail = `命中 ${result.hits} 条记录`;
+    const prep = result.build_ms > 0 ? ` · 建索引/预处理 ${result.build_ms} ms` : "";
+    detail = `命中 ${result.hits} 条记录${prep}`;
   }
   return `
     <tr>
@@ -32,12 +34,19 @@ function resultRow(result, report) {
     </tr>`;
 }
 
-export async function renderBenchmark() {
+export async function renderBenchmark(forceRun = false) {
   const main = document.getElementById("main-content");
-  const res = await loadPage("benchmark", () => Api.runBenchmark({
-    type: state.benchmarkType, scale: state.benchmarkScale, keyword: state.benchmarkKeyword,
-  }));
-  if (!res) return;
+  const cacheKey = `${state.benchmarkType}|${state.benchmarkScale}|${state.benchmarkType === "fuzzy_search" ? state.benchmarkKeyword : ""}`;
+  let res;
+  if (!forceRun && state.benchmarkCache && state.benchmarkCache.key === cacheKey) {
+    res = state.benchmarkCache.data;
+  } else {
+    res = await loadPage("benchmark", () => Api.runBenchmark({
+      type: state.benchmarkType, scale: state.benchmarkScale, keyword: state.benchmarkKeyword,
+    }));
+    if (!res) return false;
+    state.benchmarkCache = { key: cacheKey, data: res };
+  }
 
   main.innerHTML = `
     <div class="card stack">
@@ -134,10 +143,21 @@ export async function renderBenchmark() {
   };
 
   document.getElementById("bm-run-btn").onclick = async () => {
+    const btn = document.getElementById("bm-run-btn");
     state.benchmarkType = document.getElementById("bm-type").value;
     state.benchmarkScale = parseInt(document.getElementById("bm-scale").value, 10);
     state.benchmarkKeyword = document.getElementById("bm-kw").value || "算法";
-    if (await renderBenchmark()) toast("实验已完成", "success");
+    btn.disabled = true;
+    btn.textContent = "运行中...";
+    try {
+      if (await renderBenchmark(true)) toast("实验已完成", "success");
+    } finally {
+      const freshBtn = document.getElementById("bm-run-btn");
+      if (freshBtn) {
+        freshBtn.disabled = false;
+        freshBtn.textContent = "运行实验";
+      }
+    }
   };
   return true;
 }

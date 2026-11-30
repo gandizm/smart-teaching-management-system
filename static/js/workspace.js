@@ -24,6 +24,7 @@ export const state = {
   benchmarkType: "sort",
   benchmarkScale: 1000,
   benchmarkKeyword: "算法",
+  benchmarkCache: null,
 };
 
 let latestLoad;

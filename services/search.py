@@ -6,8 +6,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING, Any
 
 from core.algorithms.searching import binary_search_range, hash_exact_search
-from core.algorithms.sorting import sort_records
-from core.algorithms.string_matching import kmp_search
+from core.algorithms.string_matching import kmp_build_lps, kmp_search
 
 if TYPE_CHECKING:
     from services.teaching_service import TeachingService
@@ -82,45 +81,50 @@ def _search_range(
     service: TeachingService, min_gpa: float | None, max_gpa: float | None,
     course_id: str | None, min_severity: int | None,
 ) -> dict[str, Any]:
-    """先把 GPA 排成升序给二分查上下界，再按页面需要倒序输出。"""
+    """命中 GPA 升序缓存执行 O(log n) 二分边界查找，再按页面需要倒序输出。"""
     low = 0.0 if min_gpa is None else float(min_gpa)
     high = 4.0 if max_gpa is None else float(max_gpa)
 
     def gpa_key(student):
         return student.get("gpa", 0.0)
 
-    ordered = sort_records(service.student_table.values(), [(gpa_key, False)], "merge")
-    matched, comparisons, lookup_ms = binary_search_range(ordered.items, gpa_key, low, high)
+    ordered_students = service.get_students_sorted_by_gpa()
+    matched, comparisons, lookup_ms = binary_search_range(ordered_students, gpa_key, low, high)
     label = f"GPA ∈ [{low:.2f}, {high:.2f}]"
+    courses_by_id = {c["course_id"]: c for c in service.course_table.values()}
     hits = [
-        _hit(service, "student", student, label)
+        _hit(service, "student", student, label, courses_by_id=courses_by_id)
         for student in reversed(matched)
         if _student_matches(student, course_id, min_severity)
     ]
     return _response("range", f"GPA [{low:.2f}, {high:.2f}]", hits,
-                     "MergeSort + 二分下界/上界区间查找 (O(log n))", comparisons, lookup_ms)
+                     "有序索引缓存 + 二分下界/上界区间查找 (O(log n))", comparisons, lookup_ms)
 
 
 def _search_fuzzy(
     service: TeachingService, target: str, query: str,
     course_id: str | None, min_severity: int | None,
 ) -> dict[str, Any]:
-    """Trie 找候选编号，KMP 在原版摘要里核对内容并记录起始位置。"""
+    """Trie 找候选编号，KMP（复用单次 LPS）在原版摘要里核对内容并记录起始位置。"""
     start = perf_counter()
     hits = []
     comparisons = 0
     if query:
         record_ids, comparisons = service.search_trie.search_prefix(query, limit=250)
+        lps, prep_cmp = kmp_build_lps(query.lower())
+        comparisons += prep_cmp
+        courses_by_id = {c["course_id"]: c for c in service.course_table.values()}
         # 保留候选出现的顺序，同一条记录只验证一次。
         for record_id in dict.fromkeys(record_ids):
             candidate = _fuzzy_candidate(service, record_id, target, course_id, min_severity)
             if candidate is None:
                 continue
             kind, record, summary = candidate
-            positions, char_comparisons = kmp_search(summary, query)
+            positions, char_comparisons = kmp_search(summary, query, lps=lps)
             comparisons += char_comparisons
             if positions:
                 hits.append(_hit(service, kind, record, "Trie+KMP 模糊命中",
+                                 courses_by_id=courses_by_id,
                                  highlight_query=query, match_positions=positions))
     return _response("fuzzy", query, hits, "Trie 前缀索引 + KMP 模式匹配",
                      comparisons, round((perf_counter() - start) * 1000, 4))
@@ -166,10 +170,17 @@ def _student_matches(student: dict[str, Any], course_id: str | None, min_severit
     return min_severity is None or student.get("max_misconduct_severity", 0) >= min_severity
 
 
-def _hit(service: TeachingService, kind: str, record: dict[str, Any], label: str, **details: Any) -> dict[str, Any]:
+def _hit(
+    service: TeachingService,
+    kind: str,
+    record: dict[str, Any],
+    label: str,
+    courses_by_id: dict[str, dict[str, Any]] | None = None,
+    **details: Any,
+) -> dict[str, Any]:
     # 只有已命中的记录需要补齐课程名和师生关系，供页面显示。
     if kind == "student":
-        record = service._enrich_student(record)
+        record = service._enrich_student(record, courses_by_id=courses_by_id)
     elif kind == "teacher":
         record = service._enrich_teacher(record)
     return {"entity_type": kind, "matched_field": label, "record": record, **details}

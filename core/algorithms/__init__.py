@@ -10,6 +10,7 @@ from core.algorithms.searching import (
     binary_search_range,
     hash_exact_search,
     linear_search,
+    linear_search_exact,
 )
 from core.algorithms.sorting import (
     SortResult,
