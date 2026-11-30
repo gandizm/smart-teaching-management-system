@@ -1,9 +1,14 @@
 // 算法实验的参数、图表与实测数据。
 
-import { Api, state, loadPage } from "../workspace.js";
+import { Api, state } from "../workspace.js";
 import { esc, toast, metric, emptyRow } from "../ui.js";
 
 const Charts = window.SmartCharts;
+const experimentNames = {
+  sort: "排序算法对比",
+  exact_search: "精确查找对比",
+  fuzzy_search: "模糊匹配对比",
+};
 
 function resultRow(result, report) {
   let elapsed = `${result.elapsed_ms} ms`;
@@ -34,20 +39,8 @@ function resultRow(result, report) {
     </tr>`;
 }
 
-export async function renderBenchmark(forceRun = false) {
+export async function renderBenchmark() {
   const main = document.getElementById("main-content");
-  const cacheKey = `${state.benchmarkType}|${state.benchmarkScale}|${state.benchmarkType === "fuzzy_search" ? state.benchmarkKeyword : ""}`;
-  let res;
-  if (!forceRun && state.benchmarkCache && state.benchmarkCache.key === cacheKey) {
-    res = state.benchmarkCache.data;
-  } else {
-    res = await loadPage("benchmark", () => Api.runBenchmark({
-      type: state.benchmarkType, scale: state.benchmarkScale, keyword: state.benchmarkKeyword,
-    }));
-    if (!res) return false;
-    state.benchmarkCache = { key: cacheKey, data: res };
-  }
-
   main.innerHTML = `
     <div class="card stack">
       <div class="card-header">
@@ -61,9 +54,9 @@ export async function renderBenchmark(forceRun = false) {
         <label class="form-field">
           <span>实验类型</span>
           <select id="bm-type">
-            <option value="sort" ${state.benchmarkType === "sort" ? "selected" : ""}>排序算法对比</option>
-            <option value="exact_search" ${state.benchmarkType === "exact_search" ? "selected" : ""}>精确查找对比</option>
-            <option value="fuzzy_search" ${state.benchmarkType === "fuzzy_search" ? "selected" : ""}>模糊匹配对比</option>
+            ${Object.entries(experimentNames).map(([value, label]) =>
+              `<option value="${value}" ${state.benchmarkType === value ? "selected" : ""}>${label}</option>`
+            ).join("")}
           </select>
         </label>
         <label class="form-field">
@@ -78,7 +71,58 @@ export async function renderBenchmark(forceRun = false) {
         </label>
         <button class="btn btn-primary" id="bm-run-btn">运行实验</button>
       </div>
+      <p class="hidden" id="bm-status" role="status"></p>
+    </div>
+    <section class="stack" id="bm-results" aria-label="实验结果"></section>
+  `;
 
+  const type = main.querySelector("#bm-type");
+  const scale = main.querySelector("#bm-scale");
+  const word = main.querySelector("#bm-kw");
+  const wordField = main.querySelector("#bm-keyword-field");
+  const runButton = main.querySelector("#bm-run-btn");
+  const status = main.querySelector("#bm-status");
+  const results = main.querySelector("#bm-results");
+  type.onchange = () => {
+    state.benchmarkType = type.value;
+    wordField.classList.toggle("hidden", type.value !== "fuzzy_search");
+  };
+  scale.onchange = () => { state.benchmarkScale = Number(scale.value); };
+  word.oninput = () => { state.benchmarkKeyword = word.value; };
+
+  async function runExperiment(announceCompletion = true) {
+    // 固定这次请求的参数，等结果时仍可编辑下一次实验。
+    const params = { type: type.value, scale: Number(scale.value), keyword: word.value.trim() || "算法" };
+    runButton.disabled = true;
+    runButton.textContent = "运行中…";
+    status.classList.add("hidden");
+    try {
+      const report = await Api.runBenchmark(params);
+      if (!results.isConnected) return;
+      renderResult(results, report);
+      state.benchmarkCache = report;
+      if (announceCompletion) toast("实验已完成", "success");
+    } catch (error) {
+      if (!results.isConnected) return;
+      status.textContent = `实验失败：${error.message}`;
+      status.classList.remove("hidden");
+      status.classList.add("text-danger");
+    } finally {
+      // 旧页面的请求只影响旧按钮，切页后不会改动新的运行状态。
+      runButton.disabled = false;
+      runButton.textContent = "运行实验";
+    }
+  }
+
+  runButton.onclick = () => runExperiment();
+  if (state.benchmarkCache) renderResult(results, state.benchmarkCache);
+  else await runExperiment(false);
+}
+
+function renderResult(results, res) {
+  results.innerHTML = `
+    <div class="card stack">
+      <h2 class="card-title">${esc(experimentNames[res.benchmark_type])}结果</h2>
       <dl class="metric-list">
         ${metric("测试任务", res.target_description)}
         ${res.hash_stats ? metric("哈希表", `${res.hash_stats.capacity} 个桶 · 负载 ${res.hash_stats.load_factor} · 最长链 ${res.hash_stats.max_chain_length}`) : ""}
@@ -126,38 +170,15 @@ export async function renderBenchmark(forceRun = false) {
   const cmps = activeItems.map((r) => (r.comparisons !== undefined ? r.comparisons : r.avg_comparisons));
 
   Charts.drawBarChart(
-    document.getElementById("bm-chart-time"),
+    results.querySelector("#bm-chart-time"),
     labels,
     [{ name: "耗时 (ms)", data: times, color: "--chart-blue" }],
     { unit: " ms" }
   );
   Charts.drawBarChart(
-    document.getElementById("bm-chart-cmp"),
+    results.querySelector("#bm-chart-cmp"),
     labels,
     [{ name: res.benchmark_type === "exact_search" ? "平均比较次数" : "总比较次数", data: cmps, color: "--chart-sky" }]
   );
 
-  document.getElementById("bm-type").onchange = (e) => {
-    state.benchmarkType = e.target.value;
-    document.getElementById("bm-keyword-field").classList.toggle("hidden", state.benchmarkType !== "fuzzy_search");
-  };
-
-  document.getElementById("bm-run-btn").onclick = async () => {
-    const btn = document.getElementById("bm-run-btn");
-    state.benchmarkType = document.getElementById("bm-type").value;
-    state.benchmarkScale = parseInt(document.getElementById("bm-scale").value, 10);
-    state.benchmarkKeyword = document.getElementById("bm-kw").value || "算法";
-    btn.disabled = true;
-    btn.textContent = "运行中...";
-    try {
-      if (await renderBenchmark(true)) toast("实验已完成", "success");
-    } finally {
-      const freshBtn = document.getElementById("bm-run-btn");
-      if (freshBtn) {
-        freshBtn.disabled = false;
-        freshBtn.textContent = "运行实验";
-      }
-    }
-  };
-  return true;
 }

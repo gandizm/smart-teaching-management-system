@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from math import isfinite
 from typing import Any
 
 
@@ -28,7 +29,10 @@ def apply_grade_input(enrollment: dict[str, Any], payload: dict[str, Any]) -> No
 
 def _score(value: Any) -> float:
     """接受表单数字和数字字符串，按现有规则保留一位小数。"""
-    score = float(value)
-    if score < 0 or score > 100:
+    try:
+        score = float(value)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("成绩必须是 0 到 100 之间的数字") from exc
+    if not isfinite(score) or not 0 <= score <= 100:
         raise ValueError("成绩必须在 0 到 100 之间")
     return round(score, 1)

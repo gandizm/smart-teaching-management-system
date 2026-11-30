@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from threading import RLock
 from typing import Any
+from uuid import uuid4
 
 from core.algorithms.sorting import sort_records
 from core.algorithms.string_matching import kmp_search
@@ -33,6 +34,7 @@ from services.storage import (
     load_json_file,
     parse_csv_bytes,
     save_json_file,
+    validate_backup_payload,
 )
 
 AUDIT_LOG_LIMIT = 250
@@ -45,7 +47,13 @@ def _now_str() -> str:
 class TeachingService:
     """Stateful service backed by hand-written HashTable, Trie, BinaryHeap, GraphIndex, and DoublyLinkedList."""
 
-    def __init__(self, data_path: Path | str | None = None, auto_persist: bool = True) -> None:
+    def __init__(
+        self,
+        data_path: Path | str | None = None,
+        auto_persist: bool = True,
+        *,
+        _initial_payload: dict[str, Any] | None = None,
+    ) -> None:
         self.data_path = Path(data_path) if data_path else Path("data/database.json")
         self.auto_persist = auto_persist
         self.write_lock = RLock()
@@ -62,12 +70,13 @@ class TeachingService:
         self._gpa_sorted_cache: list[dict[str, Any]] = []
         self._gpa_cache_dirty = True
 
-        if self.data_path.exists():
-            payload = load_json_file(self.data_path)
-            self._load_payload(payload, persist=False)
+        if _initial_payload is not None:
+            self._load_payload(deepcopy(_initial_payload))
+        elif self.data_path.exists():
+            self._load_payload(load_json_file(self.data_path))
         else:
-            payload = generate_demo_dataset()
-            self._load_payload(payload, persist=self.auto_persist)
+            self._load_payload(generate_demo_dataset())
+            self._persist()
 
     def _persist(self, snapshot: dict[str, Any] | None = None) -> None:
         """平常导出内存中的记录。成绩录入也可传入已重算的候选快照。"""
@@ -165,19 +174,18 @@ class TeachingService:
             self._gpa_cache_dirty = False
         return self._gpa_sorted_cache
 
-    def _load_payload(self, payload: dict[str, Any], persist: bool = True) -> None:
-        self.course_table.clear()
-        self.teacher_table.clear()
-        self.student_table.clear()
-        self.user_table.clear()
-        self.audit_logs.clear()
-
+    def _load_payload(self, payload: dict[str, Any]) -> None:
+        """从备份填充新建的业务表和索引。"""
         self.meta = dict(payload.get("meta", {"version": "1.0.0"}))
         for c in payload.get("courses", []):
             self.course_table.put(c["course_id"], c)
         for t in payload.get("teachers", []):
+            for key in ("course_ids", "teaching_sessions", "homework_reviews", "qa_sessions"):
+                t.setdefault(key, [])
             self.teacher_table.put(t["teacher_id"], t)
         for s in payload.get("students", []):
+            for key in ("enrollments", "attendance_records", "misconduct_records", "achievements"):
+                s.setdefault(key, [])
             self.student_table.put(s["student_id"], s)
 
         users = payload.get("users", [])
@@ -220,8 +228,6 @@ class TeachingService:
             self.audit_logs.append(log)
 
         self.rebuild_indexes()
-        if persist:
-            self._persist()
 
     def export_payload(self) -> dict[str, Any]:
         courses = sort_records(self.course_table.values(), [(lambda c: c["course_id"], False)], "merge").items
@@ -238,11 +244,11 @@ class TeachingService:
         }
 
     def reset_demo_data(self, actor: str = "admin") -> dict[str, Any]:
-        payload = generate_demo_dataset()
-        self._load_payload(payload, persist=False)
-        self._log_action(actor, "RESET_DEMO", "重置为默认教学仿真数据集")
-        self._persist()
-        return self.get_overview()
+        with self.write_lock:
+            draft = self._draft_dataset(generate_demo_dataset())
+            draft._log_action(actor, "RESET_DEMO", "重置为默认教学仿真数据集")
+            self._commit_dataset(draft)
+            return self.get_overview()
 
     # ------------------------------------------------------------------
     # Authentication & Role Switcher
@@ -317,12 +323,14 @@ class TeachingService:
         gpa_sum = 0.0
 
         for s in students:
+            enrollments = s.get("enrollments", [])
+            enrolled_courses = {enrollment["course_id"] for enrollment in enrollments}
             gpa_sum += s.get("gpa", 0.0)
             if s.get("warning_score", 0.0) >= 15:
                 warning_count += 1
             if s.get("warning_score", 0.0) >= 60:
                 high_warning_count += 1
-            for enr in s.get("enrollments", []):
+            for enr in enrollments:
                 cid = enr["course_id"]
                 sc = enr["final_score"]
                 course_score_sum[cid] = course_score_sum.get(cid, 0.0) + sc
@@ -339,7 +347,7 @@ class TeachingService:
                     buckets["90-100"] += 1
             for att in s.get("attendance_records", []):
                 cid = att.get("course_id", "")
-                if cid:
+                if cid in enrolled_courses:
                     course_att_total[cid] = course_att_total.get(cid, 0) + 1
                     if att.get("status") != "缺勤":
                         course_att_present[cid] = course_att_present.get(cid, 0) + 1
@@ -879,9 +887,12 @@ class TeachingService:
         student = self.student_table.get(student_id)
         if not student:
             raise KeyError(f"学生 {student_id} 不存在")
-        cid = str(payload.get("course_id", "")).strip().upper()
-        if not cid:
-            cid = student["enrollments"][0]["course_id"] if student.get("enrollments") else ""
+        course_ids = [entry["course_id"] for entry in student["enrollments"]]
+        if not course_ids:
+            raise ValueError("该学生尚未选课，无法登记考勤")
+        cid = str(payload.get("course_id", "")).strip().upper() or course_ids[0]
+        if cid not in course_ids or not self.course_table.contains(cid):
+            raise ValueError(f"该学生未选修课程 {cid}")
         status = str(payload.get("status", "出勤")).strip()
         if status not in ("出勤", "迟到", "请假", "缺勤"):
             raise ValueError("考勤状态必须为：出勤 / 迟到 / 请假 / 缺勤")
@@ -959,7 +970,7 @@ class TeachingService:
             raise ValueError("不良记录说明不能为空")
 
         entry = {
-            "record_id": f"MC-{student_id}-{len(student['misconduct_records']) + 1:02d}-{int(time.time()) % 1000}",
+            "record_id": f"MC-{student_id}-{uuid4().hex}",
             "date": str(payload.get("date") or datetime.now().strftime("%Y-%m-%d")),
             "severity": severity,
             "severity_label": MISCONDUCT_LABELS[severity],
@@ -1006,7 +1017,7 @@ class TeachingService:
             raise ValueError("成果名称不能为空")
 
         entry = {
-            "record_id": f"ACH-{student_id}-{len(student['achievements']) + 1:02d}-{int(time.time()) % 1000}",
+            "record_id": f"ACH-{student_id}-{uuid4().hex}",
             "category": category,
             "title": title,
             "level": level,
@@ -1315,13 +1326,35 @@ class TeachingService:
     # ------------------------------------------------------------------
     # I/O & Audit Logs
     # ------------------------------------------------------------------
+    def _draft_dataset(self, payload: dict[str, Any]) -> TeachingService:
+        return TeachingService(self.data_path, auto_persist=False, _initial_payload=payload)
+
+    def _commit_dataset(self, draft: TeachingService) -> None:
+        # 草稿中的记录和索引已经配套。存档替换成功后，再让后续请求使用同一套数据。
+        self._persist(draft.export_payload())
+        self.course_table = draft.course_table
+        self.teacher_table = draft.teacher_table
+        self.student_table = draft.student_table
+        self.user_table = draft.user_table
+        self.search_trie = draft.search_trie
+        self.graph_index = draft.graph_index
+        self.audit_logs = draft.audit_logs
+        self.notifications = draft.notifications
+        self.meta = draft.meta
+        self._gpa_sorted_cache = []
+        self._gpa_cache_dirty = True
+
     def import_json_payload(self, payload: dict[str, Any], actor: str = "admin") -> dict[str, Any]:
-        if not isinstance(payload, dict) or "courses" not in payload or "students" not in payload:
-            raise ValueError("JSON 格式无效：缺少 courses 或 students 字段")
-        self._load_payload(payload, persist=False)
-        self._log_action(actor, "IMPORT_JSON", f"导入 JSON 数据集：{self.course_table.size} 门课程、{self.student_table.size} 名学生")
-        self._persist()
-        return self.get_overview()
+        validate_backup_payload(payload)
+        with self.write_lock:
+            try:
+                draft = self._draft_dataset(payload)
+                draft._log_action(actor, "IMPORT_JSON", f"导入 JSON 数据集：{draft.course_table.size} 门课程、{draft.student_table.size} 名学生")
+                overview = draft.get_overview()
+            except (AttributeError, KeyError, TypeError, ValueError, OverflowError) as exc:
+                raise ValueError(f"备份内容无效：{exc}") from exc
+            self._commit_dataset(draft)
+            return overview
 
     def export_csv(self, entity: str) -> tuple[bytes, str]:
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
@@ -1340,6 +1373,17 @@ class TeachingService:
         rows = parse_csv_bytes(raw_bytes)
         if not rows:
             raise ValueError("CSV 文件内容为空")
+        if entity not in ("students", "grades"):
+            raise ValueError("目前支持导入 students 或 grades 类型 CSV")
+        with self.write_lock:
+            draft = self._draft_dataset(self.export_payload())
+            result = draft._apply_csv_rows(entity, rows)
+            draft.rebuild_indexes()
+            draft._log_action(actor, "IMPORT_CSV", f"导入 {entity} CSV：新增 {result['created']} 条，更新 {result['updated']} 条")
+            self._commit_dataset(draft)
+            return result
+
+    def _apply_csv_rows(self, entity: str, rows: list[dict[str, str]]) -> dict[str, int]:
         courses_by_id = {c["course_id"]: c for c in self.course_table.values()}
         updated = 0
         created = 0
@@ -1400,8 +1444,8 @@ class TeachingService:
                         },
                     )
                     created += 1
-        elif entity == "grades":
-            for row in rows:
+        else:  # 成绩文件只修改已有选课。
+            for row_number, row in enumerate(rows, start=2):
                 sid = (row.get("学号") or row.get("student_id") or "").strip().upper()
                 cid = (row.get("课程号") or row.get("course_id") or "").strip().upper()
                 stu = self.student_table.get(sid)
@@ -1409,20 +1453,25 @@ class TeachingService:
                     continue
                 for enr in stu.get("enrollments", []):
                     if enr["course_id"] == cid:
-                        if row.get("作业分"):
-                            enr["homework_score"] = float(row["作业分"])
-                            enr["manual_regular_override"] = False
-                        if row.get("期末分"):
-                            enr["exam_score"] = float(row["期末分"])
+                        fields = {}
+                        for header, field in (("作业分", "homework_score"), ("期末分", "exam_score")):
+                            value = row.get(header) or row.get(field)
+                            if value:
+                                fields[field] = value
+                        if not fields:
+                            break
+                        try:
+                            old_homework = enr.get("homework_score")
+                            old_override = enr.get("manual_regular_override", False)
+                            apply_grade_input(enr, fields)
+                            # 原样导回本系统的成绩表时，作业分没有改动，保留手工平时分。
+                            if enr.get("homework_score") == old_homework:
+                                enr["manual_regular_override"] = old_override
+                        except ValueError as exc:
+                            raise ValueError(f"CSV 第 {row_number} 条记录的成绩有误：{exc}") from exc
                         recompute_student_metrics(stu, courses_by_id)
                         updated += 1
                         break
-        else:
-            raise ValueError("目前支持导入 students 或 grades 类型 CSV")
-
-        self.rebuild_indexes()
-        self._log_action(actor, "IMPORT_CSV", f"导入 {entity} CSV：新增 {created} 条，更新 {updated} 条")
-        self._persist()
         return {"created": created, "updated": updated}
 
     def get_logs(self) -> dict[str, Any]:

@@ -232,9 +232,9 @@ export async function openStudentDrawer(sid) {
                 <tr>
                   <td><strong>${esc(e.course_id)}</strong><div class="card-sub">${esc(e.course_name)} (${esc(e.teacher_name)})</div></td>
                   <td class="number-cell">${e.attendance_score}</td>
-                  <td class="number-cell"><input class="score-input" aria-label="${esc(e.course_id)} 作业分" type="number" min="0" max="100" step="0.5" value="${e.homework_score}" id="g-hw-${esc(e.course_id)}" /></td>
+                  <td class="number-cell"><input class="score-input" name="homework_score" aria-label="${esc(e.course_id)} 作业分" type="number" min="0" max="100" step="0.1" value="${e.homework_score}" id="g-hw-${esc(e.course_id)}" /></td>
                   <td class="number-cell"><strong>${e.regular_score}</strong></td>
-                  <td class="number-cell"><input class="score-input" aria-label="${esc(e.course_id)} 期末分" type="number" min="0" max="100" step="0.5" value="${e.exam_score}" id="g-ex-${esc(e.course_id)}" /></td>
+                  <td class="number-cell"><input class="score-input" name="exam_score" aria-label="${esc(e.course_id)} 期末分" type="number" min="0" max="100" step="0.1" value="${e.exam_score}" id="g-ex-${esc(e.course_id)}" /></td>
                   <td class="number-cell"><strong>${e.final_score}</strong><div class="card-sub">GP ${e.grade_point}</div></td>
                   <td><button class="btn btn-sm btn-primary btn-save-grade" data-cid="${esc(e.course_id)}">保存</button></td>
                 </tr>
@@ -291,15 +291,25 @@ export async function openStudentDrawer(sid) {
     document.querySelectorAll(".btn-save-grade").forEach((btn) => {
       btn.onclick = async () => {
         const cid = btn.dataset.cid;
-        const hw = parseFloat(document.getElementById(`g-hw-${cid}`).value);
-        const ex = parseFloat(document.getElementById(`g-ex-${cid}`).value);
+        const updates = {};
+        for (const input of btn.closest("tr").querySelectorAll(".score-input")) {
+          if (!input.reportValidity()) return;
+          // 只提交修改过的分项，单独改期末时保留已有的手工平时分。
+          if (input.value !== "" && input.valueAsNumber !== Number(input.defaultValue)) {
+            updates[input.name] = input.valueAsNumber;
+          }
+        }
+        if (!Object.keys(updates).length) return toast("没有需要保存的成绩改动");
+        btn.disabled = true;
         try {
-          await Api.updateGrade(sid, cid, { homework_score: hw, exam_score: ex });
+          await Api.updateGrade(sid, cid, updates);
           toast("成绩已保存并重算 GPA", "success");
-          openStudentDrawer(sid);
+          if (btn.isConnected && btn.closest("dialog").open) await openStudentDrawer(sid);
           if (state.currentView === "students") renderStudents();
         } catch (err) {
           toast(err.message, "error");
+        } finally {
+          btn.disabled = false;
         }
       };
     });

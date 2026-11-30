@@ -27,53 +27,58 @@ def search_records(
     target = (target or "all").strip().lower()
     query = (query or "").strip()
     if mode == "exact":
-        return _search_exact(service, target, query)
+        return _search_exact(service, target, query, course_id, min_severity)
     if mode == "range":
         return _search_range(service, min_gpa, max_gpa, course_id, min_severity)
     return _search_fuzzy(service, target, query, course_id, min_severity)
 
 
-def _search_exact(service: TeachingService, target: str, query: str) -> dict[str, Any]:
+def _target_tables(service: TeachingService, target: str):
+    tables = (
+        ("student", service.student_table, "学号 (HashTable O(1))"),
+        ("teacher", service.teacher_table, "工号 (HashTable O(1))"),
+        ("course", service.course_table, "课程号 (HashTable O(1))"),
+    )
+    return [(kind, table, label) for kind, table, label in tables if target in ("all", kind)]
+
+
+def _search_exact(
+    service: TeachingService, target: str, query: str, course_id: str | None, min_severity: int | None,
+) -> dict[str, Any]:
     """先按编号查哈希桶。没有编号命中时，查 Trie 并核对完整姓名。"""
     start = perf_counter()
     hits = []
     comparisons = 0
     if query:
         key = query.upper()
-        tables = (
-            ("student", service.student_table, "学号 (HashTable O(1))"),
-            ("teacher", service.teacher_table, "工号 (HashTable O(1))"),
-            ("course", service.course_table, "课程号 (HashTable O(1))"),
-        )
-        for kind, table, label in tables:
-            if target not in ("all", kind):
-                continue
+        for kind, table, label in _target_tables(service, target):
             found, record, probes, _ = hash_exact_search(table, key)
             comparisons += probes
-            if found and record:
+            if found and record and _matches_filters(kind, record, course_id, min_severity):
                 hits.append(_hit(service, kind, record, label))
 
         if not hits:
-            name_hits, trie_steps = _search_names(service, target, query)
+            name_hits, trie_steps = _search_names(service, target, query, course_id, min_severity)
             hits.extend(name_hits)
             comparisons += trie_steps
     return _response("exact", query, hits, "HashTable O(1) 链地址法精确检索",
                      comparisons, round((perf_counter() - start) * 1000, 4))
 
 
-def _search_names(service: TeachingService, target: str, query: str) -> tuple[list[dict[str, Any]], int]:
+def _search_names(
+    service: TeachingService, target: str, query: str, course_id: str | None, min_severity: int | None,
+) -> tuple[list[dict[str, Any]], int]:
     record_ids, trie_steps = service.search_trie.search_exact(query)
     hits = []
     name = query.lower()
+    tables = _target_tables(service, target)
+    labels = {"student": "姓名精确命中", "teacher": "教师姓名精确命中", "course": "课程名称精确命中"}
     for record_id in record_ids:
-        if record_id.startswith("S") and target in ("all", "student"):
-            student = service.student_table.get(record_id)
-            if student and student["name"].lower() == name:
-                hits.append(_hit(service, "student", student, "姓名精确命中"))
-        elif record_id.startswith("T") and target in ("all", "teacher"):
-            teacher = service.teacher_table.get(record_id)
-            if teacher and teacher["name"].lower() == name:
-                hits.append(_hit(service, "teacher", teacher, "教师姓名精确命中"))
+        # 工号和学号可以是纯数字。按数据表辨认类型，也允许不同类型共用同一编号。
+        for kind, table, _ in tables:
+            record = table.get(record_id)
+            if record and record["name"].lower() == name and _matches_filters(kind, record, course_id, min_severity):
+                hits.append(_hit(service, kind, record, labels[kind]))
     return hits, trie_steps
 
 
@@ -110,58 +115,59 @@ def _search_fuzzy(
     hits = []
     comparisons = 0
     if query:
-        record_ids, comparisons = service.search_trie.search_prefix(query, limit=250)
+        tables = _target_tables(service, target)
+        all_count = service.student_table.size + service.teacher_table.size + service.course_table.size
+        # 先取齐候选，再按实体类别和课程筛选，避免热门课程的学生编号挤掉教师结果。
+        record_ids, comparisons = service.search_trie.search_prefix(query, limit=all_count)
         lps, prep_cmp = kmp_build_lps(query.lower())
         comparisons += prep_cmp
         courses_by_id = {c["course_id"]: c for c in service.course_table.values()}
-        # 保留候选出现的顺序，同一条记录只验证一次。
-        for record_id in dict.fromkeys(record_ids):
-            candidate = _fuzzy_candidate(service, record_id, target, course_id, min_severity)
-            if candidate is None:
-                continue
-            kind, record, summary = candidate
-            positions, char_comparisons = kmp_search(summary, query, lps=lps)
-            comparisons += char_comparisons
-            if positions:
-                hits.append(_hit(service, kind, record, "Trie+KMP 模糊命中",
-                                 courses_by_id=courses_by_id,
-                                 highlight_query=query, match_positions=positions))
+        for record_id in record_ids:
+            for kind, table, _ in tables:
+                record = table.get(record_id)
+                if not record or not _matches_filters(kind, record, course_id, min_severity):
+                    continue
+                summary = _fuzzy_summary(kind, record, courses_by_id)
+                positions, char_comparisons = kmp_search(summary, query, lps=lps)
+                comparisons += char_comparisons
+                if positions:
+                    hits.append(_hit(service, kind, record, "Trie+KMP 模糊命中",
+                                     courses_by_id=courses_by_id,
+                                     highlight_query=query, match_positions=positions))
     return _response("fuzzy", query, hits, "Trie 前缀索引 + KMP 模式匹配",
                      comparisons, round((perf_counter() - start) * 1000, 4))
 
 
-def _fuzzy_candidate(
-    service: TeachingService, record_id: str, target: str,
-    course_id: str | None, min_severity: int | None,
-) -> tuple[str, dict[str, Any], str] | None:
-    """按编号取回实体，把允许参与模糊匹配的字段拼成摘要。"""
-    if record_id.startswith("S") and target in ("all", "student"):
-        student = service.student_table.get(record_id)
-        if not student or not _student_matches(student, course_id, min_severity):
-            return None
-        achievements = " ".join(
-            entry.get("title", "") + entry.get("level", "") for entry in student.get("achievements", [])
-        )
-        misconduct = " ".join(
-            entry.get("description", "") + entry.get("severity_label", "")
-            for entry in student.get("misconduct_records", [])
-        )
-        summary = " | ".join((student["student_id"], student["name"], student.get("class_name", ""),
-                              achievements, misconduct))
-        return "student", student, summary
-    if record_id.startswith("T") and target in ("all", "teacher"):
-        teacher = service.teacher_table.get(record_id)
-        if not teacher or (course_id and course_id not in teacher.get("course_ids", [])):
-            return None
-        courses = " ".join(teacher.get("course_ids", []))
-        summary = f"{teacher['teacher_id']} {teacher['name']} {teacher.get('title', '')} {courses}"
-        return "teacher", teacher, summary
-    if target in ("all", "course"):
-        course = service.course_table.get(record_id)
-        if course:
-            summary = f"{course['course_id']} {course['name']} {course.get('description', '')}"
-            return "course", course, summary
-    return None
+def _fuzzy_summary(
+    kind: str, record: dict[str, Any], courses_by_id: dict[str, dict[str, Any]],
+) -> str:
+    """把姓名、课程和其他已经索引的字段一起交给 KMP 核对。"""
+    if kind == "student":
+        course_ids = [entry["course_id"] for entry in record.get("enrollments", [])]
+        fields = [record["student_id"], record["name"], record.get("class_name", "")]
+        for achievement in record.get("achievements", []):
+            fields.extend(achievement.get(key, "") for key in ("title", "category", "level"))
+        for misconduct in record.get("misconduct_records", []):
+            fields.extend(misconduct.get(key, "") for key in ("description", "severity_label"))
+    elif kind == "teacher":
+        course_ids = record.get("course_ids", [])
+        fields = [record["teacher_id"], record["name"], record.get("title", "")]
+    else:
+        return " | ".join((record["course_id"], record["name"]))
+
+    for cid in course_ids:
+        fields.extend((cid, courses_by_id.get(cid, {}).get("name", "")))
+    return " | ".join(fields)
+
+
+def _matches_filters(
+    kind: str, record: dict[str, Any], course_id: str | None, min_severity: int | None,
+) -> bool:
+    if kind == "student":
+        return _student_matches(record, course_id, min_severity)
+    if kind == "teacher":
+        return not course_id or course_id in record.get("course_ids", [])
+    return not course_id or course_id == record["course_id"]
 
 
 def _student_matches(student: dict[str, Any], course_id: str | None, min_severity: int | None) -> bool:
