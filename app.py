@@ -71,16 +71,19 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
     app.config["TEACHING_SERVICE"] = service
 
     @app.before_request
-    def lock_teaching_data() -> None:
-        # 接口在同一份内存数据上读写。查询也持锁，读到的记录和索引属于同一次更新。
-        # 算法实验只使用自己的样本，可以和业务请求同时运行。
-        if request.path.startswith("/api/") and request.endpoint != "api_run_benchmark":
+    def lock_writes() -> None:
+        # 成绩、考勤和备份恢复写同一份数据，排队处理可避免两个快照相互覆盖；只读基准实验不加写锁。
+        if (
+            request.method in ("POST", "PUT", "DELETE")
+            and request.path.startswith("/api/")
+            and request.path != "/api/benchmark/run"
+        ):
             service.write_lock.acquire()
-            g.teaching_data_locked = True
+            g.write_locked = True
 
     @app.teardown_request
-    def unlock_teaching_data(_error) -> None:
-        if g.pop("teaching_data_locked", False):
+    def unlock_writes(_error) -> None:
+        if g.pop("write_locked", False):
             service.write_lock.release()
 
     @app.get("/")
@@ -399,11 +402,8 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
             if not isinstance(payload, dict):
                 return _err("请上传有效的 JSON 数据文件", 400)
             return _ok(service.import_json_payload(payload, actor=actor_id))
-        except ValueError as exc:
+        except (ValueError, UnicodeDecodeError, json.JSONDecodeError) as exc:
             return _err(f"JSON 导入失败：{exc}", 400)
-        except OSError:
-            app.logger.exception("JSON 备份无法写入存档")
-            return _err("无法保存 JSON 备份，现有数据已保留", 500)
 
     @app.get("/api/io/export/csv/<entity>")
     def api_export_csv(entity: str):
@@ -428,18 +428,11 @@ def create_app(data_path: Path | str | None = None, auto_persist: bool = True) -
             return _ok(service.import_csv_bytes(entity, raw_bytes, actor=actor_id))
         except ValueError as exc:
             return _err(str(exc), 400)
-        except OSError:
-            app.logger.exception("CSV 导入结果无法写入存档")
-            return _err("无法保存 CSV 导入结果，现有数据已保留", 500)
 
     @app.post("/api/io/reset")
     def api_reset_demo():
         actor_id, _ = _actor()
-        try:
-            return _ok(service.reset_demo_data(actor=actor_id))
-        except OSError:
-            app.logger.exception("初始演示数据无法写入存档")
-            return _err("无法保存初始演示数据，现有数据已保留", 500)
+        return _ok(service.reset_demo_data(actor=actor_id))
 
     @app.get("/api/logs")
     def api_logs():

@@ -76,7 +76,7 @@ export async function renderSearch() {
             : `
           <label class="form-field">
             <span>检索词</span>
-            <input id="q-text" aria-label="检索词" placeholder="${sf.mode === "exact" ? "完整编号或名称" : "姓名、课程或成果关键词"}" value="${esc(sf.query)}" />
+            <input id="q-text" aria-label="检索词" placeholder="${sf.mode === "exact" ? "学号、工号或课程号" : "姓名、课程或成果关键词"}" value="${esc(sf.query)}" />
           </label>
           <label class="form-field">
             <span>查询对象</span>
